@@ -1,0 +1,10 @@
+/.cache/
+/bin/
+/local/
+/REPORT.md
+/*.csv
+*.test.exe
+*.out
+.env
+.env.*
+!.env.example

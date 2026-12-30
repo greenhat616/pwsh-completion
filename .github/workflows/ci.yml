@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Format check, vet, tests and build
+        shell: pwsh
+        run: ./Build.ps1
+      - name: Reject an invalid runtime
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          & ./bin/pwsh-completion-host.exe zsh.exe
+          if ($LASTEXITCODE -ne 1) { throw "Unexpected exit code $LASTEXITCODE" }
+          exit 0
