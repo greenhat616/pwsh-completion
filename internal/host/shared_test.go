@@ -24,7 +24,7 @@ func TestSharedDispatch(t *testing.T) {
 		}
 		return Result{ZLEMicros: 9}, nil
 	}
-	if err := ServeShared(input, &out, mcp, zle); err != nil {
+	if err := ServeEngine(input, &out, Dynamic(mcp, zle)); err != nil {
 		t.Fatal(err)
 	}
 	dec := json.NewDecoder(&out)

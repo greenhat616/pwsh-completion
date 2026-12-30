@@ -40,7 +40,16 @@ Start `pwsh-completion-host.exe --serve KEY <absolute-zsh.exe> <absolute-carapac
 {"id":2,"cwd":"C:\\work","provider":"carapace","args":["go","help","ver"]}
 ~~~
 
-Zsh replies add optional `hostUs` and `zleUs`. The first measures backend time including lock contention and directory changes. The second measures the ZLE complete-word widget with the capture hook. Neither measures the terminal render or PowerShell processing. Carapace requests accept an optional bridge and preserve the argument array as data. They return `workerPid`, `hostUs` and the original export JSON under `payload`. The server only invokes the MCP complete_command tool. The client must treat an error or a broken connection as a failed query.
+Use `provider: "index"` to query the server catalog. The default bridge selects the Carapace static index. For `zsh` and `cobra` include the resolved executable's LastWriteTimeUtc ticks in `stamp` and byte size in `length`. The `psc` bridge reads an explicit language file without executable metadata.
+
+~~~json
+{"id":3,"cwd":"C:\\work","provider":"index","args":["git","sta"]}
+{"id":4,"cwd":"C:\\work","provider":"index","bridge":"zsh","stamp":638900000000000000,"length":47840,"args":["base64","--de"]}
+~~~
+
+The reply identifies `source` as `static`, `zsh-index`, `cobra-index`, `psc-index` or `miss`. When available, `generation` identifies the loaded snapshot within this server and `groups` reports its size. A miss has empty values and leaves fallback to the caller. Live providers report `zsh` or `carapace`. Set `live: true` on dynamic requests to bypass result reuse. A `cached: true` reply keeps the original payload and worker identity, with a fresh ID and host timing. It incurs no new ZLE work.
+
+Replies include `hostUs` and may include `zleUs`. The first measures backend time including lock contention and directory changes. The second measures the ZLE complete-word widget with the capture hook. Neither measures the terminal render or PowerShell processing. Carapace requests accept an optional bridge and preserve the argument array as data. They return `workerPid`, `hostUs` and the original export JSON under `payload`. The server only invokes the MCP complete_command tool. The client must treat an error or a broken connection as a failed query.
 
 ## Zsh limits
 

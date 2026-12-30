@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $startup = [Diagnostics.Stopwatch]::StartNew()
-& $Kit -CarapaceMode $Mode -NoPrompt -NoPredictor -NoFzf -CompletionTimeoutMs 5000
+& $Kit -CarapaceMode $Mode -LiveCompletion -NoPrompt -NoPredictor -NoFzf -CompletionTimeoutMs 5000
 try {
     if ($Mode -eq 'Shared') { Start-CompletionKit -Wait }
     $startup.Stop()

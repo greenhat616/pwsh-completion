@@ -97,11 +97,19 @@ function Confirm-SharedConnection([int]$wait) {
     return $true
 }
 
-function Invoke-SharedCompletion([string[]]$words,[string]$plugin,[switch]$Carapace,[string]$ProviderBridge) {
-    Start-SharedCompletion $words[0] $plugin
+function Invoke-SharedCompletion([string[]]$words,[string]$plugin,[switch]$Carapace,[string]$ProviderBridge,[switch]$Index,$Install) {
+    if (!$Index -or !$shared.Stream) { Start-SharedCompletion $words[0] $plugin }
     if (!(Confirm-SharedConnection $timeoutMs)) {throw [TimeoutException]::new('Shared host startup timed out')}
     $id=++$transport.Serial
     $message=@{id=$id;args=$words;cwd=$PWD.ProviderPath}
+    if ($Index) {
+        $message.provider='index'
+        $message.bridge=$ProviderBridge
+        if ($Install) {
+            $message.stamp=$Install.Stamp
+            $message.length=[FileInfo]::new($Install.Path).Length
+        }
+    } elseif ($liveCompletion -or $shared.Priming) { $message.live=$true }
     if ($Carapace) { $message.provider='carapace'; $message.bridge=$ProviderBridge }
     $request=$message | ConvertTo-Json -Depth 3 -Compress
     $shared.Writer.WriteLine($request)
@@ -111,7 +119,21 @@ function Invoke-SharedCompletion([string[]]$words,[string]$plugin,[switch]$Carap
     $reply=$read.Result | ConvertFrom-Json -ErrorAction Stop
     if ($reply.id -ne $id -or $reply.error -or $reply.version -ne 'zsh-host/1'){throw 'Unexpected shared host response'}
     $shared.HostUs=$reply.hostUs
-    $shared.ZleUs=$reply.zleUs
+    $shared.ZleUs=[long]$reply.zleUs
+    $shared.Source=$reply.source
+    $shared.LastHit=[bool]$reply.cached
+    $shared.Generation=$reply.generation
+    if ($Index) {
+        if (!$ProviderBridge) { $shared.Groups=$reply.groups }
+        if ($reply.values.Count) { $shared.IndexHits++ }
+        return $reply
+    }
+    if ($reply.cached) {
+        $shared.CacheHits++
+        $transport.Hits++
+        if ($Carapace) { return $reply.payload }
+        return $reply
+    }
     if ($Carapace) {
         if (!$reply.payload.version) {throw 'Missing MCP payload'}
         $shared.WorkerPID=$reply.workerPid
@@ -120,6 +142,43 @@ function Invoke-SharedCompletion([string[]]$words,[string]$plugin,[switch]$Carap
     }
     if ($shared.Priming) { $shared.Probes++ } else { $transport.ZshRequests++ }
     $reply
+}
+
+# Existing registrations and explicit plugins take priority over imported PSC data.
+function Get-SharedPscMatches([string[]]$before,[string]$word) {
+    if (!$liveCompletion -and [File]::Exists([Path]::Combine([Path]::GetDirectoryName($engine),"psc-$($before[0]).json"))) {
+        $used=$false
+        Get-SharedMatches $before $word @{Bridge='psc'} ([ref]$used)
+    }
+}
+
+# Index lookup never executes a CLI. Leave command-specific registrations,
+# project data and any explicitly selected bridge in the caller's control.
+function Get-SharedMatches([string[]]$before,[string]$word,$route,[ref]$handled) {
+    if ($PWD.Provider.Name -ne 'FileSystem' -or $disableDiscovery -or
+        ![File]::Exists($zshHostPath)) {return}
+    try {
+        if (!$shared.Stream) {
+            if (!(Test-TrialZshRuntime)) {return}
+            Start-SharedCompletion
+        }
+        # Imported rules can be the only provider for a command. On a cold
+        # connection, give them the same handshake budget as a live query.
+        if (!$shared.Server -and $route.Bridge -ne 'psc' -and !(Confirm-SharedConnection 0)) {return}
+        if ($staticIndex.Count) { $script:staticIndex=@{} }
+        $reply=Invoke-SharedCompletion ($before+@($word)) '' -Index -ProviderBridge $route.Bridge -Install $route.Install
+        $handled.Value=$true
+        if (!$reply.values.Count) {return}
+        $transport.IndexHits++
+        foreach ($candidate in $reply.values) {
+            $value=$candidate.value
+            $tip=if ($candidate.description) {$candidate.description} else {$value}
+            [Management.Automation.CompletionResult]::new($value,$value,'ParameterValue',$tip)
+        }
+    } catch {
+        $shared.Error=$_.Exception.GetType().Name
+        Close-SharedCompletion
+    }
 }
 
 Set-Item Function:global:Start-CompletionKit -Value {

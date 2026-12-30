@@ -49,6 +49,10 @@ smoke: build
 shared:
     ./scripts/Test-Shared.ps1
 
+# Compare an independent ZLE session with real, indexed and alias-assisted queries.
+compare:
+    ./scripts/Compare-Zsh.ps1
+
 # Compare Direct and Shared using fresh PowerShell processes.
 bench:
     ./scripts/Kit.ps1 -Task Bench

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Microsoft/go-winio"
 	"github.com/greenhat616/pwsh-completion-host/internal/carapace"
+	"github.com/greenhat616/pwsh-completion-host/internal/engine"
 	"github.com/greenhat616/pwsh-completion-host/internal/host"
 	"github.com/greenhat616/pwsh-completion-host/internal/zsh"
 	"golang.org/x/sys/windows"
@@ -49,6 +51,7 @@ type service struct {
 	ready       chan struct{}
 	session     *zsh.Session
 	mcp         *carapace.Worker
+	router      *engine.Engine
 }
 
 func (s *service) complete(cwd, line, prefix string) (host.Result, error) {
@@ -72,12 +75,12 @@ func (s *service) handle(conn net.Conn) {
 	if err := json.NewEncoder(conn).Encode(map[string]any{"pid": os.Getpid(), "protocol": 2}); err != nil {
 		return
 	}
-	_ = host.ServeShared(conn, conn, s.mcp.Complete, s.complete)
+	_ = host.ServeEngine(conn, conn, s.router.Complete)
 }
 
 // Run holds one listener per environment and plugin. Only the winner of the
 // first-instance race launches Zsh. A client disconnect releases its lease.
-func Run(key, path, engine string) error {
+func Run(key, path, enginePath string) error {
 	l, err := listen(key)
 	if err != nil {
 		return err
@@ -103,7 +106,7 @@ func Run(key, path, engine string) error {
 		}
 	}()
 	startup := time.AfterFunc(12*time.Second, func() { os.Exit(2) })
-	s.mcp = carapace.New(engine)
+	s.mcp = carapace.New(enginePath)
 	defer s.mcp.Close()
 	s.session, err = zsh.StartShared(path)
 	if err != nil {
@@ -115,6 +118,7 @@ func Run(key, path, engine string) error {
 		return fmt.Errorf("warmup: %w", err)
 	}
 	startup.Stop()
+	s.router = engine.New(filepath.Dir(enginePath), host.Dynamic(s.mcp.Complete, s.complete))
 	close(s.ready)
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()

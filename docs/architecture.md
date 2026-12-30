@@ -1,6 +1,6 @@
 # Architecture and lifecycle
 
-PowerShell owns command selection and local indexes. The Windows x64 host supports private stdio and a shared named pipe. It reads no editor history and stores no cross-client result cache.
+PowerShell selects the command and extracts arguments from the AST. The Windows x64 host supports private stdio and a shared named pipe. The shared server owns the compiled indexes and a short-lived result cache for compatible clients. It reads no editor history.
 
 ~~~text
 PowerShell 7.6 clients
@@ -9,6 +9,7 @@ PowerShell 7.6 clients
         cmd/pwsh-completion-host
           |-- internal/shared      listener, handshake, connection lifetime
           |-- internal/host        JSON request validation and dispatch
+          |-- internal/engine      rule catalog, prefix lookup and live result reuse
           |-- internal/carapace    one on-demand stdio MCP worker
           |-- internal/zsh         Windows job, zpty driver, ZLE and compadd hook
 ~~~
@@ -18,6 +19,16 @@ PowerShell 7.6 clients
 The PowerShell adapter hashes the user SID, elevation, executable paths and versions, Zsh directory and sorted environment. It omits terminal IDs, PWD, OLDPWD, SHLVL and the shell's last argument. A selected external plugin adds the command, plugin path and file timestamp. Only the digest appears in the pipe name. The digest selects an instance. Windows controls access through a user-owned pipe, a user-specific DACL, a high integrity label when elevated and remote-client rejection. The .NET client checks pipe ownership.
 
 The first listener owns the process tree. A competing start cannot claim the same pipe. Each attached client holds a connection. Closing a window releases that connection. After about 600 ms without clients the host shuts down. A server that never receives a connection has a five-second grace period after initialization. A Windows job with kill-on-close semantics covers children, including on abnormal host exit.
+
+## Indexes and reuse
+
+The catalog looks for files next to carapace.exe. It loads each file on demand and rechecks its size and modification time on lookup. A successful reload gets a new generation number. Missing, invalid, stale and oversized files (over 8 MiB each) produce misses. The kit can use its local static reader while a shared connection starts. Dynamic providers remain available for unmatched tokens where a live route exists.
+
+- `static.json` contains Carapace command, flag and value groups. `cobra-<name>.json` and `zsh-<name>.json` include executable metadata. Zsh snapshots cover stable root long flags only. Changes to the underlying rules require regeneration.
+- `psc-<name>.json` contains explicitly imported PSCompletions v6 data. The compiler accepts literal names, alias suggestions, simple tips, nested `next`, `option` and root `global_option`. Nested paths use canonical command names. Hooks, templates, full argument grammar and usage ranking are outside its scope.
+- Lookup selects a group by preceding arguments, handles `--key=value`, binary-searches case-sensitive prefixes and restores the original provider order.
+
+Identical live requests share one in-flight computation when the result is cacheable. The key covers the entire request except its ID, including provider, bridge, directory and exact arguments. A longer prefix requires a new computation. A successful nonempty result is reusable for 1.5 seconds, up to 128 entries with at most 500 candidates and 256 KiB of candidate text or payload per entry. Errors, empty results and MCP messages are excluded. Expired entries are ignored and reclaimed on subsequent insertions. Dynamic results are kept in memory only and may briefly lag changes on disk. Project readers run in the caller and keep checking the current project.
 
 ## Requests
 
