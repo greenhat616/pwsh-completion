@@ -20,4 +20,4 @@ mise install --locked
 mise exec -- just ci
 ~~~
 
-Commit `mise.toml` and `mise.lock` together for version bumps. If updating the CI version of mise itself, update the version in the README and test lockfile compatibility. Changes to protocol fields or behavior should include tests and updates to [the protocol](docs/protocol.md).
+Commit `mise.toml` and `mise.lock` together for version bumps. If updating the CI version of mise itself, update the version in the README and the workflow, verify the Windows x64 archive SHA256 against the upstream release, and test lockfile compatibility. Changes to protocol fields or behavior should include tests and updates to [the protocol](docs/protocol.md).
