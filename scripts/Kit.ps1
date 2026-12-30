@@ -17,6 +17,9 @@ switch ($Task) {
     'Install' {
         $null = New-Item -ItemType Directory -Path (Split-Path $target) -Force
         Copy-Item -LiteralPath $bin -Destination $target -Force
+        foreach ($name in 'SharedCompletion.ps1','ProjectCompletion.ps1') {
+            Copy-Item -LiteralPath "$PSScriptRoot\..\powershell\$name" -Destination "$lib\host\$name" -Force
+        }
         if ((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $bin).Hash) {
             throw 'Deployed file failed verification.'
         }
@@ -30,14 +33,14 @@ switch ($Task) {
             (Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $bin).Hash) {
             throw 'Run just install before benchmarking to match the local build.'
         }
-        foreach ($mode in 'Direct','Mcp') {
+        foreach ($mode in 'Direct','Shared') {
             $csv = Join-Path $PSScriptRoot "..\bin\$mode-run.csv"
             & "$PSHOME\pwsh.exe" -NoLogo -NoProfile -File "$PSScriptRoot\Measure-Completion.ps1" -Kit $entry.FullName -Mode $mode -Csv $csv
             if ($LASTEXITCODE) { throw "Benchmark failed in $mode mode" }
         }
         $direct = Import-Csv -LiteralPath "$PSScriptRoot\..\bin\Direct-run.csv"
-        $mcp = Import-Csv -LiteralPath "$PSScriptRoot\..\bin\Mcp-run.csv"
-        if (Compare-Object $direct $mcp -Property Line,Expected,Results) { throw 'Candidate mismatch between modes' }
-        Write-Output "Matched $($direct.Count) queries. See bin/Direct-run.csv and bin/Mcp-run.csv."
+        $shared = Import-Csv -LiteralPath "$PSScriptRoot\..\bin\Shared-run.csv"
+        if (Compare-Object $direct $shared -Property Line,Expected,Results) { throw 'Candidate mismatch between modes' }
+        Write-Output "Matched $($direct.Count) queries. See bin/Direct-run.csv and bin/Shared-run.csv."
     }
 }

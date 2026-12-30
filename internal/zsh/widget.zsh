@@ -14,12 +14,36 @@ zstyle ':completion:*' insert-tab false
 zstyle ':completion:*' list-grouped false
 zstyle ':completion:*' list-separator ''
 zmodload zsh/zutil
-function _host_end { print -r -- $'\036END\037' }
-function _host_widget {
-  zle complete-word
+zmodload zsh/datetime
+function _host_dir {
+  local target
+  printf -v target '%b' "$BUFFER"
   BUFFER=''
   CURSOR=0
-  _host_end
+  if [[ $target == /cygdrive/* ]] && builtin cd -q -- "$target" 2>/dev/null; then
+    _host_bad_dir=0
+  else
+    _host_bad_dir=1
+  fi
+}
+zle -N _host_dir
+bindkey '^T' _host_dir
+function _host_noop { _arguments '--probe[internal]' }
+compdef _host_noop pwsh-completion-probe
+function _host_widget {
+  if (( _host_bad_dir )); then
+    _host_bad_dir=0
+    BUFFER=''
+    CURSOR=0
+    print -r -- $'\036BADDIR\037'
+    return
+  fi
+  local -F 6 _host_before=$EPOCHREALTIME
+  zle complete-word
+  local -i _host_elapsed=$(( (EPOCHREALTIME - _host_before) * 1000000 ))
+  BUFFER=''
+  CURSOR=0
+  print -r -- $'\036END\t'"$_host_elapsed"$'\037'
 }
 zle -N _host_widget
 bindkey '^I' _host_widget

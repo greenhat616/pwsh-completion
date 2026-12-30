@@ -6,7 +6,7 @@ Use Windows x64 and follow the [project setup](README.md#build-on-windows). Run 
 
 Keep build and test commands in `justfile`. The recipes use PowerShell without loading user profiles. Put kit-specific operations in `scripts/Kit.ps1` and keep `Build.ps1` as a compatibility adapter. Preserve LF endings in the embedded Zsh files.
 
-For changes to the widget or process lifecycle, run the [integration checks](README.md#integration-checks) with a trusted local runtime. Record the OS, Go and PowerShell versions, cold and warm times, and any fallback or cache hits. Keep binaries, local installation paths, shell history and private completion data out of commits.
+For changes to the widget or process lifecycle, run the [integration checks](README.md#integration-checks) with a trusted local runtime. Test both the private stream and shared named pipe. Use `just shared` to verify Zsh and Carapace reuse across independent terminals. Record the OS, Go and PowerShell versions, cold and warm times, and any fallback or cache hits. Keep binaries, local installation paths, shell history and private completion data out of commits.
 
 ## Toolchain changes
 

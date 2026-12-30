@@ -29,11 +29,17 @@ type Session struct {
 	cmd *exec.Cmd
 	in  io.WriteCloser
 	out *bufio.Scanner
+	cwd string
 }
 
 // Start attaches this process to a Windows job before starting any children.
 // The PowerShell caller provides the private runtime and enforces timeouts.
-func Start(path string) (*Session, error) {
+func Start(path string) (*Session, error) { return start(path, false) }
+
+// StartShared confines the MSYS2 environment to the Zsh child.
+func StartShared(path string) (*Session, error) { return start(path, true) }
+
+func start(path string, shared bool) (*Session, error) {
 	if !filepath.IsAbs(path) || !strings.EqualFold(filepath.Base(path), "zsh.exe") {
 		return nil, errors.New("expected an absolute path to zsh.exe")
 	}
@@ -44,6 +50,10 @@ func Start(path string) (*Session, error) {
 	cmd := exec.Command(path, "-f", "-c", strings.ReplaceAll(driver, "\r\n", "\n"))
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 	cmd.Env = append(os.Environ(), "PWSH_ZLE_INIT="+strings.ReplaceAll(widget, "\r\n", "\n"))
+	if shared {
+		bin := filepath.Dir(path)
+		cmd.Env = append(cmd.Env, "PATH="+bin+";"+os.Getenv("PATH"), "TERM=xterm-256color", "XDG_CONFIG_HOME="+filepath.Join(bin, "..", "..", "config"))
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -70,6 +80,33 @@ func (s *Session) Complete(line, prefix string) ([]host.Candidate, error) {
 		return nil, err
 	}
 	return collect(s.out, prefix)
+}
+
+// CompleteAt runs with a directory belonging to this request. Callers
+// serialize both the directory change and the corresponding completion.
+func (s *Session) CompleteAt(cwd, line, prefix string) (host.Result, error) {
+	if cwd == "" {
+		return host.Result{}, ErrDirectory
+	}
+	if cwd != s.cwd {
+		frame, err := directoryFrame(cwd)
+		if err != nil {
+			return host.Result{}, err
+		}
+		line = frame + "\t" + line
+	}
+	if _, err := fmt.Fprintln(s.in, line); err != nil {
+		return host.Result{}, err
+	}
+	var result host.Result
+	var err error
+	result.Values, err = readResults(s.out, prefix, &result.ZLEMicros)
+	if err == nil {
+		s.cwd = cwd
+	} else {
+		s.cwd = ""
+	}
+	return result, err
 }
 
 // Close requests a graceful shutdown. The job captures any remaining children.

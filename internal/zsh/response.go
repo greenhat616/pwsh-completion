@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -13,11 +14,21 @@ import (
 
 // Always consume the END marker, even after the result cap has been reached.
 func collect(out *bufio.Scanner, prefix string) ([]host.Candidate, error) {
+	return readResults(out, prefix, nil)
+}
+
+func readResults(out *bufio.Scanner, prefix string, micros *int64) ([]host.Candidate, error) {
 	values := make([]host.Candidate, 0, 16)
 	seen := map[string]bool{}
 	for out.Scan() {
 		line := out.Text()
-		if line == "END" {
+		if line == "BADDIR" {
+			return nil, ErrDirectory
+		}
+		if line == "END" || strings.HasPrefix(line, "END\t") {
+			if micros != nil {
+				*micros, _ = strconv.ParseInt(strings.TrimPrefix(line, "END\t"), 10, 64)
+			}
 			sort.Slice(values, func(i, j int) bool { return values[i].Value < values[j].Value })
 			return values, nil
 		}

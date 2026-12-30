@@ -1,6 +1,6 @@
 //go:build windows && amd64
 
-// Command pwsh-completion-host serves a single PowerShell completion session.
+// Command pwsh-completion-host serves private or shared PowerShell completion sessions.
 package main
 
 import (
@@ -9,12 +9,16 @@ import (
 	"os"
 
 	"github.com/greenhat616/pwsh-completion-host/internal/host"
+	"github.com/greenhat616/pwsh-completion-host/internal/shared"
 	"github.com/greenhat616/pwsh-completion-host/internal/zsh"
 )
 
 func run(args []string, in io.Reader, out io.Writer) error {
+	if len(args) == 4 && args[0] == "--serve" {
+		return shared.Run(args[1], args[2], args[3])
+	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: pwsh-completion-host.exe <absolute-path-to-zsh.exe>")
+		return fmt.Errorf("usage: pwsh-completion-host.exe [--serve KEY] <absolute-path-to-zsh.exe> [carapace.exe]")
 	}
 	session, err := zsh.Start(args[0])
 	if err != nil {

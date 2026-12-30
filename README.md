@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/greenhat616/pwsh-completion-host/actions/workflows/ci.yml/badge.svg)](https://github.com/greenhat616/pwsh-completion-host/actions/workflows/ci.yml)
 
-A Windows x64 helper that keeps a private Zsh completion session alive for PowerShell. It accepts one JSON request per line over stdin and returns values and descriptions on stdout. Reusing a session avoids starting Zsh and loading its completion system for every Tab press.
+Windows x64 helper for PowerShell completions. Compatible terminals can share one Go process, an interactive Zsh session and an on-demand Carapace MCP worker through a local named pipe. A private stdin/stdout mode remains available for one client.
 
-The repository contains the Go host and its embedded ZLE scripts. The PowerShell kit supplies the client, the MSYS2 runtime and trusted completion files. The build and unit tests run independently of the kit.
+The repository includes the Go host, embedded ZLE scripts and PowerShell adapters. The separate local kit supplies the entry script, completion routing, Carapace, MSYS2 and trusted completion files. The build and unit tests run independently of the kit.
 
 ## Build on Windows
 
@@ -16,7 +16,7 @@ mise install --locked
 mise exec -- just ci
 ~~~
 
-The toolchain manifest pins Go and [Just](https://just.systems/). The lockfile records the Windows x64 downloads and checksums. The CI recipe checks formatting, runs static analysis and unit tests, builds `bin\pwsh-completion-host.exe` and verifies rejection of an invalid runtime path. No profile changes or global Go installation are needed.
+The toolchain manifest pins Go and [Just](https://just.systems/). The lockfile records the Windows x64 downloads and checksums. The CI recipe checks formatting, runs static analysis and unit tests, builds `bin\pwsh-completion-host.exe` and verifies rejection of an invalid runtime path. Go downloads go-winio and x/sys on the first build. The CI recipe also parses PowerShell source and checks named pipe ownership and client disconnects. No profile changes or global Go installation are needed.
 
 Always use `mise exec -- just <recipe>` in an unactivated shell. After shell activation, the short commands below use the same [justfile](justfile). Run `just` for the task list.
 
@@ -30,7 +30,8 @@ Always use `mise exec -- just <recipe>` in an unactivated shell. After shell act
 | `just ci` | Run the same verification as GitHub Actions |
 | `just smoke` | Build and run two completion requests in one local Zsh session |
 | `just install` | Check, build, copy the host to the selected kit and verify its SHA256 |
-| `just bench` | Compare Direct and Mcp in separate PowerShell processes using the installed kit |
+| `just shared` | Check independent clients, concurrent queries, MCP reuse and shutdown |
+| `just bench` | Compare Direct and Shared in separate PowerShell processes using the installed kit |
 
 ## Integration checks
 
@@ -40,14 +41,29 @@ For these tasks, set `COMPLETION_KIT` to the full path of the existing kit entry
 $env:COMPLETION_KIT = (Resolve-Path ..\outputs\Try-PowerShell.ps1).Path
 mise exec -- just smoke
 mise exec -- just install
+mise exec -- just shared
 mise exec -- just bench
 ~~~
 
 - Smoke uses the local build and the private Zsh runtime from the kit, including the base64 completion. It does not deploy anything.
-- Before installing, run `Reset-CompletionKit` in any shell using the old executable. Deployment updates only `lib\host\pwsh-completion-host.exe` in the selected kit.
-- Bench requires PowerShell 7.6, base64 and clang with their Zsh routes enabled. It verifies that the installed and built binaries match, then checks the candidates across modes. See `bin/Direct-run.csv` and `bin/Mcp-run.csv` for the results. Each run overwrites these local files.
+- Before installing, run `Reset-CompletionKit` in any shell using the old executable. After the last connection closes, allow a second for idle shutdown. Deployment updates the binary and two PowerShell adapters under `lib\host`. Use a kit that supports Shared mode.
+- Bench requires PowerShell 7.6, base64 and clang with their Zsh routes enabled. It verifies that the installed and built binaries match, then checks the candidates across modes. See `bin/Direct-run.csv` and `bin/Shared-run.csv` for the results. Each run overwrites these local files.
 
 The compatibility entry point `.\Build.ps1` delegates to `mise exec -- just all`. Existing calls using `-Task` or `-DeployToKit` also delegate to Just. Run the initial mise setup before using this script.
+
+- Shared requires a kit with PowerShell 7.6, Zsh completion for base64 and Carapace completion for Go help. It launches two fresh PowerShell processes with distinct terminal IDs and an isolated test key.
+
+## Using the kit
+
+~~~powershell
+& $env:COMPLETION_KIT -CarapaceMode Shared
+Start-CompletionKit -Wait
+Get-CompletionKitStatus
+~~~
+
+Compare `ZshHostPID` across windows. After a dynamic Carapace request in each window, compare `WorkerPID` in the same directory. `Reset-CompletionKit` releases this window's pipe and clears local caches. To warm trusted tools explicitly, use `Start-CompletionKit -Wait -Warmup 'base64 --v'`. This can run real programs. Initial version checks and external calls may exceed 100 ms. Benchmark results separate startup from TabExpansion2 and include the first real request.
+
+For a trusted Cobra program with stable command and option names, run `./scripts/Index-Cobra.ps1 -CommandName caddy`, then reset the kit. The script runs the selected executable's completion endpoint and writes a local JSON index of root commands and long flags. Only index programs with static, non-sensitive root candidates. The adapter checks file length and modification time. Dynamic arguments and missing entries still use live completion.
 
 ## Documentation
 

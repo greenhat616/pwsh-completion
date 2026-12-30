@@ -1,6 +1,5 @@
 # Tasks use the same non-interactive PowerShell shell locally and on CI.
 set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
-export GOPROXY := "off"
 
 # Show available tasks.
 default:
@@ -35,6 +34,7 @@ build: _target
 
 # Mirror the full Windows CI workflow.
 ci: all
+    @$files = Get-ChildItem -Path ./scripts/*.ps1,./powershell/*.ps1; foreach ($file in $files) { $errors = $null; $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors); if ($errors) { throw "$file $errors" } }
     @$PSNativeCommandUseErrorActionPreference = $false; & ./bin/pwsh-completion-host.exe zsh.exe 2>$null; if ($LASTEXITCODE -ne 1) { throw "Expected the host to reject a relative runtime path" }; exit 0
 
 # Check, build and deploy to the kit named by COMPLETION_KIT.
@@ -45,7 +45,11 @@ install: all
 smoke: build
     ./scripts/Kit.ps1 -Task Smoke
 
-# Compare Direct and Mcp using the installed kit in fresh PowerShell processes.
+# Exercise two independent PowerShell clients against the installed kit.
+shared:
+    ./scripts/Test-Shared.ps1
+
+# Compare Direct and Shared using fresh PowerShell processes.
 bench:
     ./scripts/Kit.ps1 -Task Bench
 
