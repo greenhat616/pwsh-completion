@@ -1,7 +1,23 @@
 # Contributing
 
-Use a Windows x64 checkout with Go 1.24+ and PowerShell 7.2+. Run `.\Build.ps1` or `make` before opening a pull request. Use `make fmt` to apply Go formatting. GitHub Actions runs the same PowerShell build on Windows and checks that a relative runtime path is rejected.
+## Local checks
 
-Keep changes focused and describe the observable behavior. Update the protocol documentation and tests together if the request or response schema changes. Preserve LF endings in the embedded Zsh scripts.
+Use Windows x64 and follow the [project setup](README.md#build-on-windows). Run `mise exec -- just ci` before opening a pull request. To apply Go formatting, run `mise exec -- just fmt`. GitHub Actions installs the locked toolchain and runs the same CI recipe on Windows.
 
-For changes to the widget or process lifecycle, run the [integration checks](README.md#integration-checks) with a trusted local runtime. Record the host OS, Go and PowerShell versions, cold and warm times, and whether fallback or cache hits occurred. Do not commit generated binaries, local installation paths, shell history or private completion data.
+Keep build and test commands in `justfile`. The recipes use PowerShell without loading user profiles. Put kit-specific operations in `scripts/Kit.ps1` and keep `Build.ps1` as a compatibility adapter. Preserve LF endings in the embedded Zsh files.
+
+For changes to the widget or process lifecycle, run the [integration checks](README.md#integration-checks) with a trusted local runtime. Record the OS, Go and PowerShell versions, cold and warm times, and any fallback or cache hits. Keep binaries, local installation paths, shell history and private completion data out of commits.
+
+## Toolchain changes
+
+- Update the exact Go or Just version in `mise.toml`. The version in `go.mod` is the Go language baseline.
+- Review the modified config before trusting it. Regenerate the Windows lockfile, review the changes to URLs and checksums, and verify the build.
+
+~~~powershell
+mise trust
+mise lock --platform windows-x64
+mise install --locked
+mise exec -- just ci
+~~~
+
+Commit `mise.toml` and `mise.lock` together for version bumps. If updating the CI version of mise itself, update the version in the README and test lockfile compatibility. Changes to protocol fields or behavior should include tests and updates to [the protocol](docs/protocol.md).

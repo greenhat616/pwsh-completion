@@ -17,17 +17,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4.2.0
         with:
-          go-version: stable
+          version: 2026.12.16
           cache: false
-      - name: Format check, vet, tests and build
+      - name: Show toolchain
         shell: pwsh
-        run: ./Build.ps1
-      - name: Reject an invalid runtime
+        run: mise ls --current
+      - name: Format check, vet, tests, build and CLI verification
         shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $false
-          & ./bin/pwsh-completion-host.exe zsh.exe
-          if ($LASTEXITCODE -ne 1) { throw "Unexpected exit code $LASTEXITCODE" }
-          exit 0
+        run: mise exec -- just ci

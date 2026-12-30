@@ -1,0 +1,9 @@
+# Keep the local toolchain and the Windows CI runner in sync.
+[tools]
+go = "1.27.3"
+"github:casey/just" = "1.43.1"
+
+[env]
+GOWORK = "off"
+GOTOOLCHAIN = "local"
+CGO_ENABLED = "0"
