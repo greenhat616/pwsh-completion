@@ -12,3 +12,14 @@
 /.mise.local.toml
 /.mise.local.lock
 /mise.local.lock
+
+# Local builds, imported data and private command inventories.
+/artifacts/
+*.dll
+*.exe
+*.zip
+/packages/command-discovery/cache/
+/packages/command-discovery/scratch/
+/packages/zsh-lite/dist/
+/packages/zsh-lite/runs/
+/packages/completion-kit/lib/*/

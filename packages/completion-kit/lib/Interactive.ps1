@@ -1,0 +1,104 @@
+# Session-only bindings. Keep Windows navigation and Ctrl+R intact.
+$savedExit = $global:LASTEXITCODE
+try {
+    if (!$NoFzf -and (Get-Command fzf.exe -CommandType Application -ErrorAction Ignore)) {
+        try {
+            if (!(Get-Module PSFzf)) {
+                Import-Module (Join-Path $lib 'PSFzf\PSFzf.psd1') -Global -Function Invoke-Fzf,Set-PsFzfOption -ArgumentList 'Ctrl+t','Alt+r','','Alt+a' -ErrorAction Stop
+            }
+            # Keep the line being edited intact when changing directories.
+            Set-PSReadLineKeyHandler -Chord Alt+c -BriefDescription 'ChooseDirectory' -ScriptBlock {
+                $chosen = & fzf.exe --walker=dir --scheme=path --height=60% --layout=reverse --prompt='cd> '
+                if ($chosen -and (Test-Path -LiteralPath $chosen -PathType Container)) {
+                    Set-LocationEx -LiteralPath $chosen
+                }
+                [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+            }
+            Set-PSReadLineKeyHandler -Chord F4 -BriefDescription 'FindCompletion' -ScriptBlock {
+                $line = $null; $pos = 0
+                [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line,[ref]$pos)
+                $completion = TabExpansion2 $line $pos
+                if (!$completion.CompletionMatches.Count) { return }
+                $index = 0
+                $rows = foreach ($item in $completion.CompletionMatches) {
+                    $tip = $item.ToolTip -replace '[\x00-\x1f]+',' '
+                    "$index  $($item.ListItemText)    $tip"
+                    $index++
+                }
+                $chosen = $rows | Invoke-Fzf -Prompt 'complete> '
+                if ($chosen -match '^(\d+)  ') {
+                    $value = $completion.CompletionMatches[[int]$Matches[1]].CompletionText
+                    [Microsoft.PowerShell.PSConsoleReadLine]::Replace($completion.ReplacementIndex,$completion.ReplacementLength,$value)
+                }
+                [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+            }
+        } catch { Write-Warning "PSFzf 未加载。$($_.Exception.Message)" }
+    }
+    if (!$NoPredictor) {
+        try {
+            if (!(Get-Module CompletionPredictor)) {
+                Import-Module (Join-Path $lib 'CompletionPredictor\CompletionPredictor.psd1') -Global -ErrorAction Stop
+            }
+            if (![Console]::IsOutputRedirected) {
+                Set-PSReadLineOption -PredictionSource HistoryAndPlugin -PredictionViewStyle InlineView -ErrorAction Stop
+            }
+        } catch { Write-Warning "实时预测不可用，仍可按 Tab。$($_.Exception.Message)" }
+    }
+
+    # cd-extras already provides per-session frequency and recency ranking.
+    if (!$EnableZoxide -and !(Get-Command z -ListImported -ErrorAction Ignore)) {
+        Set-Alias -Name z -Value Set-FrecentLocation -Scope Global
+    }
+    if (!$EnableZoxide -and (Get-Module PSFzf) -and !(Get-Command zi -ListImported -ErrorAction Ignore)) {
+        function global:Select-FrecentDirectory {
+            param([Parameter(ValueFromRemainingArguments)][string[]]$Terms)
+            $paths = @(Get-FrecentLocation -First 100 -Terms $Terms | ForEach-Object { $_.Path })
+            if (!$paths.Count) { Write-Host '本窗口还没有匹配的目录记录。'; return }
+            $selected = $paths | Invoke-Fzf -NoSort -Prompt 'jump> '
+            if ($selected -and $selected -in $paths) { Set-LocationEx -LiteralPath $selected }
+        }
+        Set-Alias -Name zi -Value Select-FrecentDirectory -Scope Global
+    }
+
+    # Git Bash is explicit on Windows, so this never starts an implicit WSL session.
+    $bash = if ($env:SCOOP) { Join-Path $env:SCOOP 'apps\git\current\bin\bash.exe' }
+    if (!$bash -or !(Test-Path -LiteralPath $bash -PathType Leaf)) {
+        $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+    }
+    if (Test-Path -LiteralPath $bash -PathType Leaf) {
+        $quotedBash = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($bash)
+        Set-PSReadLineKeyHandler -Chord Alt+b -BriefDescription 'WrapInGitBash' -ScriptBlock {
+            $line = $null; $pos = 0
+            [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line,[ref]$pos)
+            if ([string]::IsNullOrWhiteSpace($line)) { return }
+            $quoted = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($line)
+            [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0, $line.Length, "& '$quotedBash' -c '$quoted'")
+        }.GetNewClosure()
+    }
+
+    if (!$NoPrompt -and $env:TERM -ne 'dumb' -and (Get-Command prompt).ModuleName -ne 'starship') {
+        $starship = Get-Command starship.exe -CommandType Application -ErrorAction Ignore | Select-Object -First 1
+        if ($starship) {
+            try {
+                if (!$env:STARSHIP_CONFIG -or !(Test-Path -LiteralPath $env:STARSHIP_CONFIG -PathType Leaf)) {
+                    $env:STARSHIP_CONFIG = Join-Path $lib 'starship.toml'
+                }
+                $init = & $starship.Source init powershell --print-full-init | Out-String
+                if (!$LASTEXITCODE -and $init) { & ([scriptblock]::Create($init)) }
+            } catch { Write-Warning "Starship 未加载。$($_.Exception.Message)" }
+        }
+    }
+    # Both hooks are opt-in. Zoxide remembers locations and mise can change the active tools.
+    if ($EnableZoxide -and !(Test-Path Function:\__zoxide_hook)) {
+        $zoDir = Join-Path $lib 'zoxide'
+        if ($zoDir -notin $env:PATH.Split(';')) { $env:PATH = "$zoDir;" + $env:PATH }
+        $init = & (Join-Path $zoDir 'zoxide.exe') init powershell | Out-String
+        if (!$LASTEXITCODE -and $init) { . ([scriptblock]::Create($init)) }
+    }
+    if ($EnableMise -and !(Test-Path Function:\_mise_hook)) {
+        $miseDir = Join-Path $lib 'mise\bin'
+        if ($miseDir -notin $env:PATH.Split(';')) { $env:PATH = "$miseDir;" + $env:PATH }
+        $init = & (Join-Path $miseDir 'mise.exe') activate pwsh | Out-String
+        if (!$LASTEXITCODE -and $init) { . ([scriptblock]::Create($init)) }
+    }
+} finally { $global:LASTEXITCODE = $savedExit }

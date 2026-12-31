@@ -1,59 +1,81 @@
-# Tasks use the same non-interactive PowerShell shell locally and on CI.
-set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
+set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop';"]
 
-# Show available tasks.
 default:
     @just --list
 
-# Check and compile without installing anything.
+# Build and check every package.
 all: check build
 
-# Apply Go formatting.
 fmt:
     go fmt ./...
 
-# Reject unformatted sources without modifying them.
 fmt-check:
-    @$files = @(gofmt -l cmd internal); if ($LASTEXITCODE -or $files.Count) { throw "Run just fmt to format $files" }
+    @$files = @(gofmt -l packages/completion-host packages/zsh-lite/cmd); if ($LASTEXITCODE -or $files.Count) { throw "Run just fmt to format $files" }
 
-# Run static analysis.
 vet: _target
     go vet -buildvcs=false ./...
 
-# Run all unit tests once.
-test: _target
-    go test -trimpath -buildvcs=false -count=1 ./...
+test-host: _target
+    go test -trimpath -buildvcs=false -count=1 ./packages/completion-host/...
 
-# Check formatting, static analysis and tests.
+test-lite: build-lite
+    go test -trimpath -buildvcs=false -count=1 ./packages/zsh-lite/...
+    ./packages/zsh-lite/Test-Lite.ps1
+
+test-discovery: build-discovery
+    ./packages/command-discovery/tests/Invoke-Tests.ps1
+
+test-kit:
+    ./packages/completion-kit/Test-Kit.ps1
+
+test: test-host test-lite test-kit test-discovery
+
 check: fmt-check vet test
 
-# Build the Windows x64 host.
-build: _target
-    go build -trimpath -buildvcs=false -ldflags '-s -w' -o bin/pwsh-completion-host.exe ./cmd/pwsh-completion-host
-    @Get-FileHash -LiteralPath ./bin/pwsh-completion-host.exe
+build-host: _target
+    go build -trimpath -buildvcs=false -ldflags '-s -w' -o bin/pwsh-completion-host.exe ./packages/completion-host/cmd/pwsh-completion-host
 
-# Mirror the full Windows CI workflow.
-ci: all
-    @$files = Get-ChildItem -Path ./scripts/*.ps1,./powershell/*.ps1; foreach ($file in $files) { $errors = $null; $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors); if ($errors) { throw "$file $errors" } }
-    @$PSNativeCommandUseErrorActionPreference = $false; & ./bin/pwsh-completion-host.exe zsh.exe 2>$null; if ($LASTEXITCODE -ne 1) { throw "Expected the host to reject a relative runtime path" }; exit 0
+build-lite: _target
+    go build -trimpath -buildvcs=false -ldflags '-s -w' -o bin/zsh-lite.exe ./packages/zsh-lite/cmd/zsh-lite
 
-# Check, build and deploy to the kit named by COMPLETION_KIT.
-install: all
+build-discovery:
+    ./packages/command-discovery/Build.ps1
+
+# The kit is interpreted directly.
+build: build-host build-lite build-discovery
+
+# Produce independent ZIP archives from an explicit file list.
+package-host: build-host
+    ./scripts/Pack.ps1 completion-host
+
+package-lite: build-lite
+    ./scripts/Pack.ps1 zsh-lite
+
+package-discovery: build-discovery
+    ./scripts/Pack.ps1 command-discovery
+
+package-kit: build-host
+    ./scripts/Pack.ps1 completion-kit
+
+package: package-host package-lite package-discovery package-kit
+
+# Mirror GitHub Actions including tests on unpacked artifacts.
+ci: all package
+    ./scripts/Test-Packages.ps1
+
+# Deploy only the host and adapters to the kit named by COMPLETION_KIT.
+install: test-host build-host
     ./scripts/Kit.ps1 -Task Install
 
-# Exercise two requests in one Zsh session with the local build.
-smoke: build
+smoke: build-host
     ./scripts/Kit.ps1 -Task Smoke
 
-# Exercise two independent PowerShell clients against the installed kit.
 shared:
     ./scripts/Test-Shared.ps1
 
-# Compare an independent ZLE session with real, indexed and alias-assisted queries.
 compare:
     ./scripts/Compare-Zsh.ps1
 
-# Compare Direct and Shared using fresh PowerShell processes.
 bench:
     ./scripts/Kit.ps1 -Task Bench
 

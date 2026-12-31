@@ -1,0 +1,3 @@
+#compdef npm
+# Marker for the npm completion adapter. No npm executable is required.
+npm completion
