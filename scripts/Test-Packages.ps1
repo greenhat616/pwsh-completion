@@ -25,6 +25,7 @@ try {
     }
     & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -File "$root\packages\zsh-lite\Test-Lite.ps1" -Root "$dir\zsh-lite" -Compiler "$dir\zsh-lite\zsh-lite.exe"
     & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -File "$root\packages\completion-kit\Test-Kit.ps1" -Root "$dir\completion-kit"
+    & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -File "$root\packages\completion-kit\Test-Quick.ps1" -Root "$dir\completion-kit"
     # End the process that loaded the DLL before deleting the extraction directory.
     & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -Command {
         $ErrorActionPreference = 'Stop'
