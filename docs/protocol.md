@@ -6,7 +6,7 @@ Run `pwsh-completion-host.exe <absolute-path-to-zsh.exe>` with redirected stdin 
 
 ~~~text
 <root>/
-  usr/bin/                    zsh.exe and matching MSYS2 DLLs
+  usr/bin/                    zsh.exe, cygwin-console-helper.exe and matching MSYS2 DLLs
   usr/lib/zsh/                ZLE, zpty, complete, datetime and zutil modules
   usr/share/zsh/functions/    completion functions
   config/carapace/bridge/zsh/

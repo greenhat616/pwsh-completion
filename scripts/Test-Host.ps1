@@ -8,6 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $ZshRoot).Path
 $required = @(
+    'usr\bin\cygwin-console-helper.exe',
     'usr\bin\zsh.exe','usr\bin\msys-2.0.dll','usr\bin\msys-ncursesw6.dll',
     'usr\bin\msys-zsh-5.9.2.dll','usr\bin\msys-iconv-2.dll','usr\bin\msys-pcre2-8-0.dll',
     'config\carapace\bridge\zsh\.zshrc','config\carapace\bridge\zsh\.zcompdump_capture'

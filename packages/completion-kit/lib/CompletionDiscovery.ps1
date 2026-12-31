@@ -12,6 +12,8 @@ $bridgeIndex = if ([File]::Exists($bridgeIndexPath)) {
 # Windows can display a loader dialog before zsh writes anything to stderr.
 # Check the private installation, including the DLLs needed by child zsh processes.
 $zshRequired = @(
+    # MSYS2 can allocate a visible console for the Zsh PTY without this helper.
+    'usr\bin\cygwin-console-helper.exe',
     'usr\bin\zsh.exe', 'usr\bin\msys-2.0.dll', 'usr\bin\msys-ncursesw6.dll',
     'usr\bin\msys-zsh-5.9.2.dll', 'usr\bin\msys-iconv-2.dll', 'usr\bin\msys-pcre2-8-0.dll',
     'usr\lib\zsh\5.9.2\zsh\zpty.dll', 'usr\lib\zsh\5.9.2\zsh\zle.dll',
