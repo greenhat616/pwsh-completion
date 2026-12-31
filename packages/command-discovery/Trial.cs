@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Security.Cryptography;
 using System.Collections.Generic;
 using System.Management.Automation;
@@ -83,12 +85,39 @@ namespace LocalDiscovery
             Invalidation=e.ChangeType+" "+e.FullPath;
             dirty=true;
         }
+        // Cloud Files entries have a reparse tag but no link target. Query the
+        // entry itself with zero data access. Unknown tags retain the link checks.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct AttributeTag { public uint Attributes, Tag; }
+
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+        private static extern SafeFileHandle CreateFileW(string path, uint access,
+            FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool GetFileInformationByHandleEx(SafeFileHandle file,
+            int infoClass, out AttributeTag info, uint size);
+
+        // MS-FSCC 2.1.2.1 defines IO_REPARSE_TAG_CLOUD and variants 1 through F.
+        private static bool CloudTag(uint tag) => (tag & 0xffff0fffu) == 0x9000001au;
+
+        private static bool RequiresLinkCheck(FileSystemInfo entry)
+        {
+            if ((entry.Attributes & FileAttributes.ReparsePoint) == 0) return false;
+            const uint openReparsePoint = 0x00200000, backupSemantics = 0x02000000;
+            const int fileAttributeTagInfo = 9;
+            using var handle = CreateFileW(entry.FullName, 0, FileShare.ReadWrite | FileShare.Delete,
+                IntPtr.Zero, FileMode.Open, openReparsePoint | backupSemantics, IntPtr.Zero);
+            return handle.IsInvalid || !GetFileInformationByHandleEx(handle, fileAttributeTagInfo,
+                out var info, (uint)Marshal.SizeOf<AttributeTag>()) || !CloudTag(info.Tag);
+        }
+
         private static long Stamp(string p) => Directory.GetLastWriteTimeUtc(p).Ticks;
         private void Scan(DirectoryInfo dir, StringBuilder b, int depth, bool watch)
         {
             if (depth > 48 || seen.Count > 25000 || b.Length > 16000000)
                 throw new IOException("Module tree exceeds trial limits");
-            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) {
+            if (RequiresLinkCheck(dir)) {
                 var target = dir.ResolveLinkTarget(true) as DirectoryInfo;
                 if (target == null || target.FullName.StartsWith(@"\\"))
                     throw new IOException("Unsupported link in module tree");
@@ -102,7 +131,7 @@ namespace LocalDiscovery
                 b.Append(f.FullName).Append('|').Append(f.LastWriteTimeUtc.Ticks).Append('|');
                 if (f is DirectoryInfo d) Scan(d,b,depth+1,false);
                 else {
-                    if ((f.Attributes & FileAttributes.ReparsePoint) != 0)
+                    if (RequiresLinkCheck(f))
                         throw new IOException("Unsupported module file link");
                     b.Append(((FileInfo)f).Length);
                 }

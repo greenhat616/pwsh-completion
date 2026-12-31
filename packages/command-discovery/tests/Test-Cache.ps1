@@ -13,6 +13,15 @@ function Test-Condition($ok,$label){
 }
 try{
     $s=& $runner -CacheDir $cache
+    $tag = [LocalDiscovery.Trial].GetMethod('CloudTag', [Reflection.BindingFlags]'NonPublic, Static')
+    foreach ($variant in 0..15) {
+        $value = 0x9000001au -bor ($variant -shl 12)
+        if (!$tag.Invoke($null, @([uint32]$value))) { throw "Unexpected Cloud Files tag rejection $variant" }
+    }
+    foreach ($value in 0xa000000cu, 0xa0000003u, 0x9000001cu, 0x9001001au, 0u) {
+        if ($tag.Invoke($null, @([uint32]$value))) { throw "Unexpected tag accepted $value" }
+    }
+    'OK Cloud Files tag range excludes links and unknown tags'
     Invoke-Missing
     $index=$s.IndexFile
     $files=@(Get-ChildItem -LiteralPath (Split-Path $index) -Filter '*.miss')

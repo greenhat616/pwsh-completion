@@ -28,12 +28,12 @@ try {
     # End the process that loaded the DLL before deleting the extraction directory.
     & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -Command {
         $ErrorActionPreference = 'Stop'
-        $env:PSModulePath = Join-Path $PSHOME 'Modules'
+        . $args[1]
         $runner = $args[0]
         try {
             $state = & $runner
             if (!$state.NameCount) { throw 'Empty export index' }
         } finally { & $runner -Undo }
-    } -Args "$dir\command-discovery\Try-Shared.ps1"
+    } -Args "$dir\command-discovery\Try-Shared.ps1","$root\packages\command-discovery\tests\Initialize-TestEnvironment.ps1"
     'All four packages passed smoke tests.'
 } finally { $dir.Delete($true) }

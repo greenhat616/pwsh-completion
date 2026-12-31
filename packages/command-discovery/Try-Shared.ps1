@@ -28,19 +28,33 @@ if($ExecutionContext.InvokeCommand.PreCommandLookupAction -or $ExecutionContext.
 $null=[Reflection.Assembly]::LoadFrom("$PSScriptRoot\LocalDiscovery.dll")
 $user=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $key="$user|$PSHome|$($PSVersionTable.PSVersion)|$([Environment]::Is64BitProcess)|$PSCulture"
-$trial=[LocalDiscovery.Trial]::new($ExecutionContext.InvokeCommand,[IO.Path]::GetFullPath($CacheDir,$PWD.ProviderPath),$key)
+$cachePath=[IO.Path]::GetFullPath($CacheDir,$PWD.ProviderPath)
+$trial=[LocalDiscovery.Trial]::new($ExecutionContext.InvokeCommand,$cachePath,$key)
 $mutex=[Threading.Mutex]::new($false,"Local\PwshLookup-$($trial.Key)")
 $held=$false
 try{
     try {$held=$mutex.WaitOne(30000)}catch [Threading.AbandonedMutexException]{$held=$true}
     if(!$held){throw 'Index build busy. Retry later.'}
-    $trial.Inspect()
-    if($Refresh -or !$trial.ReadIndex()){
-        $inventory=@(Get-Module -ListAvailable -SkipEditionCheck -ErrorAction Stop)
-        $exports=foreach($m in $inventory){$m.ExportedCommands.Keys}
-        $trial.Build([string[]]$exports,$inventory.Length)
+    # On first access a sync provider can materialize files during module
+    # discovery. Discard that inventory and retry once under the same lock.
+    for ($attempt=0; $attempt -lt 2; $attempt++) {
+        try {
+            $trial.Inspect()
+            if($Refresh -or !$trial.ReadIndex()){
+                $inventory=@(Get-Module -ListAvailable -SkipEditionCheck -ErrorAction Stop)
+                $exports=foreach($m in $inventory){$m.ExportedCommands.Keys}
+                $trial.Build([string[]]$exports,$inventory.Length)
+            }
+            $trial.Enable([bool]$Predict,[bool]$Feedback)
+            break
+        } catch {
+            if ($attempt -or !$trial.Stale -or $_.Exception.GetBaseException() -isnot [IO.IOException]) { throw }
+            $trial.Dispose()
+            $oldKey=$trial.Key
+            $trial=[LocalDiscovery.Trial]::new($ExecutionContext.InvokeCommand,$cachePath,$key)
+            if ($trial.Key -ne $oldKey) { throw }
+        }
     }
-    $trial.Enable([bool]$Predict,[bool]$Feedback)
     if($Fuzzy){$trial.PrepareFuzzy($ExecutionContext.SessionState)}
     $global:LocalDiscoveryTrialV1=$trial
     $trial
