@@ -1,5 +1,11 @@
 # Contributing
 
+## Project boundaries
+
+Keep independently usable source under `packages/<project>` with its README and tests. Go projects share the root module. Keep host internals inside the host tree. The kit consumes the host executable and adapters at packaging time. Changes that affect both must pass both sets of tests. The other projects have no runtime dependency on the host.
+
+Add a named recipe to `justfile`, an explicit allowlist to `scripts/Pack.ps1`, an unpacked smoke test and the exact artifact name to the workflow for each new distributable. Use synthetic fixtures. Keep third-party downloads, copied rule libraries, caches, benchmarks and machine-specific reports outside Git. Do not publish archives generated from local data.
+
 ## Local checks
 
 Use Windows x64 and follow the [project setup](README.md#build-on-windows). Run `mise exec -- just ci` before opening a pull request. To apply Go formatting, run `mise exec -- just fmt`. GitHub Actions installs the locked toolchain and runs the same CI recipe on Windows.

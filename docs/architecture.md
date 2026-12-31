@@ -1,12 +1,22 @@
 # Architecture and lifecycle
 
+## Project boundaries
+
+- `packages/completion-kit` binds PSReadLine, extracts input and chooses local, native or host-backed completion. The kit ZIP receives the host and its adapters from `packages/completion-host` at build time.
+- `packages/zsh-lite` has a separate compiler and a PowerShell runtime. Its JSON catalog is data. Explicit registrations take precedence over the kit's native fallback.
+- `packages/command-discovery` attaches opt-in lookup hooks. It shares export indexes and misses through local files. It does not send errors to the host.
+
+These projects share a build and test workflow. Each has its own runtime state and invalidation rules.
+
+## Completion host
+
 PowerShell selects the command and extracts arguments from the AST. The Windows x64 host supports private stdio and a shared named pipe. The shared server owns the compiled indexes and a short-lived result cache for compatible clients. It reads no editor history.
 
 ~~~text
 PowerShell 7.6 clients
   |-- local path, option and project completions
   |-- private stdin/stdout or current-user named pipe
-        cmd/pwsh-completion-host
+        packages/completion-host/cmd/pwsh-completion-host
           |-- internal/shared      listener, handshake, connection lifetime
           |-- internal/host        JSON request validation and dispatch
           |-- internal/engine      rule catalog, prefix lookup and live result reuse

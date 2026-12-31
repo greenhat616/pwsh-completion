@@ -18,7 +18,7 @@ switch ($Task) {
         $null = New-Item -ItemType Directory -Path (Split-Path $target) -Force
         Copy-Item -LiteralPath $bin -Destination $target -Force
         foreach ($name in 'SharedCompletion.ps1','ProjectCompletion.ps1') {
-            Copy-Item -LiteralPath "$PSScriptRoot\..\powershell\$name" -Destination "$lib\host\$name" -Force
+            Copy-Item -LiteralPath "$PSScriptRoot\..\packages\completion-host\powershell\$name" -Destination "$lib\host\$name" -Force
         }
         if ((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $bin).Hash) {
             throw 'Deployed file failed verification.'

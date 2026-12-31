@@ -1,14 +1,23 @@
-# pwsh-completion-host
+# pwsh-completion
 
-[![CI](https://github.com/greenhat616/pwsh-completion-host/actions/workflows/ci.yml/badge.svg)](https://github.com/greenhat616/pwsh-completion-host/actions/workflows/ci.yml)
+[![CI](https://github.com/greenhat616/pwsh-completion/actions/workflows/ci.yml/badge.svg)](https://github.com/greenhat616/pwsh-completion/actions/workflows/ci.yml)
 
-Windows x64 helper for PowerShell completions. Compatible terminals can share one Go process, an interactive Zsh session and an on-demand Carapace MCP worker through a local named pipe. A private stdin/stdout mode remains available for one client.
+Four Windows projects share a Go module, toolchain and CI workflow. Each can be tested and packaged separately. Choose the component for the task. No profile edits are required.
 
-The repository includes the Go host, embedded ZLE scripts and PowerShell adapters. The separate local kit supplies the entry script, completion routing, Carapace, MSYS2 and trusted completion files. The build and unit tests run independently of the kit.
+| Project | What it provides | Test and package |
+| --- | --- | --- |
+| [Completion host](packages/completion-host/) | Go service sharing a Zsh session, an on-demand Carapace MCP worker and rule caches across compatible shells | `just test-host package-host` |
+| [PowerShell kit](packages/completion-kit/) | CLI discovery, native fallback routing, PSReadLine bindings, project completions and help parsing | `just test-kit package-kit` |
+| [ZshLite](packages/zsh-lite/) | Offline Go compiler and PowerShell interpreter for a subset of Zsh rules, with dynamic providers | `just test-lite package-lite` |
+| [Command discovery](packages/command-discovery/) | Shared module exports, confirmed misses and optional General Feedback acceleration | `just test-discovery package-discovery` |
+
+To try the kit without third-party installations, open a fresh PowerShell 7.6 window in the repository and run `.\packages\completion-kit\Try-PowerShell.ps1 -ManualOnly`. Close that window to restore your previous environment. For a standalone compiler demo use `just test-lite`.
+
+The old repository name was `pwsh-completion-host`. Existing clones can update with `git remote set-url origin https://github.com/greenhat616/pwsh-completion.git`. The Go command moved to `./packages/completion-host/cmd/pwsh-completion-host`. Its binary name, protocol and kit installation path are unchanged.
 
 ## Build on Windows
 
-Install [mise](https://mise.jdx.dev/getting-started.html) and PowerShell 7.2+ with `pwsh.exe` on PATH. CI uses mise 2026.12.16. In a trusted checkout, inspect [mise.toml](mise.toml) and [mise.lock](mise.lock), then run these commands once.
+Install [mise](https://mise.jdx.dev/getting-started.html) and PowerShell 7.6+ with `pwsh.exe` on PATH. CI uses mise 2026.12.16. In a trusted checkout, inspect [mise.toml](mise.toml) and [mise.lock](mise.lock), then run these commands once.
 
 ~~~powershell
 mise trust
@@ -16,7 +25,7 @@ mise install --locked
 mise exec -- just ci
 ~~~
 
-The toolchain manifest pins Go and [Just](https://just.systems/). The lockfile records the Windows x64 downloads and checksums. The CI recipe checks formatting, runs static analysis and unit tests, builds `bin\pwsh-completion-host.exe` and verifies rejection of an invalid runtime path. Go downloads go-winio and x/sys on the first build. The CI recipe also parses PowerShell source and checks named pipe ownership and client disconnects. No profile changes or global Go installation are needed.
+The toolchain manifest pins Go and [Just](https://just.systems/). The lockfile records the Windows x64 downloads and checksums. The CI recipe checks formatting, runs static analysis and unit tests, builds `bin\pwsh-completion-host.exe` and verifies rejection of an invalid runtime path. Go downloads go-winio and x/sys on the first build. CI also verifies named pipe ownership, client disconnects, command lookup, packaged adapters and dynamic completion. It unpacks and exercises the four ZIPs in `artifacts/`. GitHub Actions retains these as a Windows x64 workflow artifact. Third-party runtimes, imported rules, local command indexes and experiment traces are excluded. No profile changes or global Go installation are needed.
 
 Always use `mise exec -- just <recipe>` in an unactivated shell. After shell activation, the short commands below use the same [justfile](justfile). Run `just` for the task list.
 
@@ -27,6 +36,7 @@ Always use `mise exec -- just <recipe>` in an unactivated shell. After shell act
 | `just check` | Check formatting, vet and tests |
 | `just build` | Compile only |
 | `just all` | Check and build |
+| `just package` | Assemble the four runtime ZIPs under `artifacts/` |
 | `just ci` | Run the same verification as GitHub Actions |
 | `just smoke` | Build and run two completion requests in one local Zsh session |
 | `just install` | Check, build, copy the host to the selected kit and verify its SHA256 |
@@ -35,6 +45,8 @@ Always use `mise exec -- just <recipe>` in an unactivated shell. After shell act
 | `just compare` | Measure independent native ZLE, live bridge, indexed and alias-assisted completion |
 
 ## Integration checks
+
+The remaining checks exercise live host integration. See the [kit setup](packages/completion-kit/README.md) for trusted runtime dependencies. These checks are separate from the portable CI suite.
 
 For these tasks, set `COMPLETION_KIT` to the full path of the existing kit entry script. Set the variable only in the shell you use for the project. The following example assumes the kit is under a sibling `outputs` directory. Adjust the path to your checkout.
 

@@ -1,4 +1,4 @@
-module github.com/greenhat616/pwsh-completion-host
+module github.com/greenhat616/pwsh-completion
 
 go 1.24.0
 

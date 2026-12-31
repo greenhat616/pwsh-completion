@@ -1,0 +1,2 @@
+#compdef trialtool
+_arguments '--format=[output]:mode:(raw text)' '--verbose[show details]' '1:file:_files' '*:dir:_directories'

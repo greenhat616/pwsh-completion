@@ -1,0 +1,24 @@
+# Command discovery
+
+An opt-in command lookup accelerator for Windows x64 and PowerShell 7.6 in FullLanguage mode. Its C# assembly is compiled with the current PowerShell references using `Add-Type`. Build from the repository root with `mise exec -- just package-discovery` or run `.\Build.ps1` here. Use a fresh process when replacing a loaded DLL.
+
+~~~powershell
+.\Try-Shared.ps1
+.\Try-Shared.ps1 -Status
+.\Try-Shared.ps1 -Undo
+.\Try-Shared.ps1 -Fuzzy -Predict
+.\Try-Shared.ps1 -Undo
+~~~
+
+| Mode | Behavior |
+| --- | --- |
+| Default | Index module exports, cache confirmed misses for up to ten minutes and reuse the index for up to twelve hours |
+| `-Feedback` | Memoize eligible General Feedback queries while preserving native display and current-directory checks |
+| `-Fuzzy` | Enable feedback and an ordered command index for supported distance-one queries, checking session aliases and functions live |
+| `-Predict` | Also shortcut eligible first misses. Dynamic or undeclared module exports can be missed. With fuzzy mode, hyphenated names require a similar indexed export |
+
+The feedback modes require a verified implementation of PowerShell's internal General Feedback method. Tested on 7.6.11. A different method body is rejected. Retry in base mode when unsupported. No existing command lookup hook is replaced. Use `-Undo` before changing options. Closing the shell also removes hooks.
+
+Shells with compatible user, engine, culture and module settings share local files and a build mutex. Set `-CacheDir` to the same private writable directory to share across installations. The default is `cache` next to the script. Indexes can contain command names and local paths. Never commit or redistribute them. Changes to module roots invalidate the index. Use `-Refresh` to rebuild. Removing hooks leaves the cache on disk.
+
+`mise exec -- just test-discovery` runs disposable child processes for module autoload, cache corruption, concurrent readers, hook ownership, native feedback equivalence and ordered matching. Unverified engines test clean rejection of the feedback hooks.
