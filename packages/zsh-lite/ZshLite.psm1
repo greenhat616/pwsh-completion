@@ -10,11 +10,17 @@ $script:enabled = @{}
 $script:dataDir = $null
 
 function Import-ZshLiteData {
-    param([string]$Path = "$PSScriptRoot\dist\rules.json")
+    param([string]$Path = "$PSScriptRoot\dist\rules.json",[hashtable]$Prepared)
     $file = Get-Item -LiteralPath $Path -ErrorAction Stop
     if ($file.Length -gt 16MB) {throw 'Rules exceed 16 MiB'}
     $script:dataDir = $file.DirectoryName
-    $doc=[Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($file.FullName),[Text.Json.JsonDocumentOptions]::new())
+    if ($Prepared.RulesDocument -is [Text.Json.JsonDocument] -and $Prepared.RulesFile -ceq $file.FullName -and
+        $Prepared.RulesStamp -eq $file.LastWriteTimeUtc.Ticks -and $Prepared.RulesSize -eq $file.Length) {
+        $doc=$Prepared.RulesDocument
+        $Prepared.Remove('RulesDocument')
+    } else {
+        $doc=[Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($file.FullName),[Text.Json.JsonDocumentOptions]::new())
+    }
     if ($doc.RootElement.ValueKind -ne 'Object') {$doc.Dispose();throw 'Invalid completion index'}
     if ($script:document) {$script:document.Dispose()}
     $script:document=$doc
@@ -258,12 +264,21 @@ $script:adapter = {
 
 function Enable-ZshLite {
     [CmdletBinding()]
-    param([Parameter(Mandatory,Position=0)][ValidatePattern('^[a-z0-9][a-z0-9.+_-]*$')][string[]]$CommandName)
+    param([Parameter(Mandatory,Position=0)][ValidatePattern('^[a-z0-9][a-z0-9.+_-]*$')][string[]]$CommandName, [switch]$Lazy)
     if ($null -eq $script:catalog) {Import-ZshLiteData}
     foreach ($name in $CommandName) {
         $key=$name.ToLowerInvariant()
         $snapshot=Get-ZshLiteSnapshot $key
         if ($snapshot) {$script:catalog[$key]=$snapshot}
+        elseif ($Lazy) {
+            # Verify membership before taking over completion, but leave rule
+            # conversion to Get-LiteRule on the first query for this command.
+            $entry=[Text.Json.JsonElement]::new()
+            if (!$script:document.RootElement.TryGetProperty($key,[ref]$entry) -or
+                $entry.ValueKind -ne [Text.Json.JsonValueKind]::Object) {
+                throw "No extracted rule or verified snapshot for $key"
+            }
+        }
         elseif (!(Get-LiteRule $key)) {throw "No extracted rule or verified snapshot for $key"}
     }
     foreach ($name in $CommandName) {

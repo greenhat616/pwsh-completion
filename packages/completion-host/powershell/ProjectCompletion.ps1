@@ -78,9 +78,14 @@ function Get-ProjectMatches([string[]]$before,[string]$word) {
     if ($name -in 'npm','pnpm','yarn' -and $before.Count -eq 2 -and $before[1] -ceq 'run') {
         $text=Read-CompletionFile "$dir\package.json"
         if (!$text) {return}
-        $doc=$text|ConvertFrom-Json -AsHashtable -ErrorAction Stop
-        if ($doc.scripts -isnot [Collections.IDictionary]) {return}
-        $items=$doc.scripts.psbase.Keys
+        # Enumerate keys only. Do not deserialize the dependency tree or script bodies.
+        $doc=[Text.Json.JsonDocument]::Parse($text,[Text.Json.JsonDocumentOptions]::new())
+        try {
+            $scripts=[Text.Json.JsonElement]::new()
+            if (!$doc.RootElement.TryGetProperty('scripts',[ref]$scripts) -or
+                $scripts.ValueKind -ne [Text.Json.JsonValueKind]::Object) { return }
+            $items=foreach ($prop in $scripts.EnumerateObject()) { $prop.Name }
+        } finally { $doc.Dispose() }
         $tip='package.json script'
     } elseif ($name -eq 'git' -and $before[-1] -cin 'switch','checkout') {
         if ($before.Count -eq 4 -and $before[1] -ceq '-C') {

@@ -25,8 +25,9 @@ test-lite: build-lite
 test-discovery: build-discovery
     ./packages/command-discovery/tests/Invoke-Tests.ps1
 
-test-kit:
+test-kit: build-kit
     ./packages/completion-kit/Test-Kit.ps1
+    ./packages/completion-kit/Test-Quick.ps1
 
 test: test-host test-lite test-kit test-discovery
 
@@ -41,8 +42,10 @@ build-lite: _target
 build-discovery:
     ./packages/command-discovery/Build.ps1
 
-# The kit is interpreted directly.
-build: build-host build-lite build-discovery
+build-kit:
+    ./packages/completion-kit/Build-Startup.ps1
+
+build: build-host build-lite build-discovery build-kit
 
 # Produce independent ZIP archives from an explicit file list.
 package-host: build-host
@@ -54,7 +57,7 @@ package-lite: build-lite
 package-discovery: build-discovery
     ./scripts/Pack.ps1 command-discovery
 
-package-kit: build-host
+package-kit: build-host build-kit
     ./scripts/Pack.ps1 completion-kit
 
 package: package-host package-lite package-discovery package-kit

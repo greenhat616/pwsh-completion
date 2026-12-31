@@ -22,13 +22,15 @@ switch ($Name) {
     'completion-kit' {
         $files['Update-CompletionIndex.ps1'] = 'packages/completion-kit/Update-CompletionIndex.ps1'
         $files['Try-PowerShell.ps1'] = 'packages/completion-kit/Try-PowerShell.ps1'
+        $files['Start-Quick.ps1'] = 'packages/completion-kit/Start-Quick.ps1'
+        $files['lib/StartupIndex.dll'] = 'packages/completion-kit/lib/StartupIndex.dll'
         $files['Try-FastLookup.ps1'] = 'packages/completion-kit/Try-FastLookup.ps1'
-        foreach ($file in 'CarapaceSession.ps1','CompletionDiscovery.ps1','ComposeCompletion.ps1','Interactive.ps1','starship.toml') {
+        foreach ($file in 'CarapaceSession.ps1','CompletionDiscovery.ps1','ComposeCompletion.ps1','Interactive.ps1','PrepareSession.ps1','starship.toml') {
             $files["lib/$file"] = "packages/completion-kit/lib/$file"
         }
     }
     'command-discovery' {
-        foreach ($file in 'Try-Shared.ps1','LocalDiscovery.dll') { $files[$file] = "packages/$Name/$file" }
+        foreach ($file in 'Try-Shared.ps1','Start-Discovery.ps1','LocalDiscovery.dll') { $files[$file] = "packages/$Name/$file" }
     }
     'zsh-lite' {
         $files['zsh-lite.exe'] = 'bin/zsh-lite.exe'

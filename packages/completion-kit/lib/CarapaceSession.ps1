@@ -264,6 +264,7 @@ Set-Item Function:global:Get-CompletionKitStatus -Value {
         try { $null=Confirm-SharedConnection 0 } catch { $shared.Error=$_.Exception.GetType().Name; Close-SharedCompletion }
     }
     [pscustomobject]@{
+        StartupPending=$false; StartupStage='Ready'; StartupTimings=$startup.Timings; StartupError=$startup.Error
         Mode=$mode; SharedMcpRequests=[int]$shared.McpRequests; WorkerPID=if ($shared.WorkerPID) { $shared.WorkerPID } elseif ($worker -and !$worker.HasExited) { $worker.Id }
         Starts=$transport.Starts; Requests=$transport.Requests; ComposeRequests=$transport.ComposeRequests
         SharedIndexHits=[int]$shared.IndexHits; SharedCacheHits=[int]$shared.CacheHits

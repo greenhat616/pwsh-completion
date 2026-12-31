@@ -25,6 +25,7 @@ try {
 } finally {
     & $runner -Undo
 }
+Invoke-Case Test-Startup.ps1
 Invoke-Case Test-Feedback.ps1
 Invoke-Case Test-Fuzzy.ps1
 Invoke-Case Test-Shared.ps1 -Options '-Fuzzy','-Predict'

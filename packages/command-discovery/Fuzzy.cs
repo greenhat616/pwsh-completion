@@ -78,7 +78,7 @@ namespace LocalDiscovery
             }
             return list.Skip(prefix).ToArray();
         }
-        public void PrepareFuzzy(SessionState ss)
+        public void PrepareFuzzy(SessionState ss, bool cachedOnly = false)
         {
             if(!FeedbackEnabled) throw new InvalidOperationException("Feedback must be enabled first.");
             FuzzyEnabled=true;
@@ -94,6 +94,7 @@ namespace LocalDiscovery
                     var data=LoadInventory(file,signature);
                     FuzzyReused=data!=null;
                     if(data==null){
+                        if (cachedOnly) { FuzzyStatus="Pending"; return; }
                         var ordered=EnumerateOrdered();
                         if(ordered==null) return;
                         if(signature!=Scope(ss)) continue;

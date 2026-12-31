@@ -23,7 +23,8 @@ namespace LocalDiscovery
 
     public sealed partial class Trial : IDisposable
     {
-        private readonly CommandInvocationIntrinsics api;
+        private CommandInvocationIntrinsics api;
+        private bool transferable;
         private readonly string path, folder;
         private readonly Dictionary<string, long> roots = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<FileSystemWatcher> watches = new();
@@ -268,7 +269,36 @@ namespace LocalDiscovery
             api.CommandNotFoundAction=AfterMiss;
             api.PreCommandLookupAction=Before;
         }
-        public void Dispose()
+        // Only transfer a fully built inventory. The worker must release all
+        // session references before its runspace closes. Watchers stay live.
+        public void DetachForTransfer()
+        {
+            if (!attached || busy || !FeedbackEnabled || inventory == null)
+                throw new InvalidOperationException("Expected an idle fuzzy index.");
+            Unhook();
+            seen.Clear();
+            ordinary.Clear();
+            owner = null;
+            pending = null;
+            api = null;
+            transferable = true;
+        }
+
+        public bool TryAttach(CommandInvocationIntrinsics caller, SessionState session,
+                              string cache, string environment, bool predict)
+        {
+            if (!transferable || this.predict != predict || !Current() || !InDate(inventory) ||
+                session.LanguageMode != PSLanguageMode.FullLanguage ||
+                !Ci.Equals(Path.Combine(cache, Key), folder) ||
+                Key != Hash("v1\n" + environment + "\n" + ModulePath)) return false;
+            transferable = false;
+            api = caller;
+            if (Scope(session) != inventory.Signature) { api = null; return false; }
+            try { Enable(predict, true); return true; }
+            catch { Dispose(); throw; }
+        }
+
+        private void Unhook()
         {
             if(attached) {
                 attached=false;
@@ -276,6 +306,11 @@ namespace LocalDiscovery
                 api.PreCommandLookupAction-=Before;
                 api.CommandNotFoundAction-=AfterMiss;
             }
+        }
+        public void Dispose()
+        {
+            transferable = false;
+            Unhook();
             foreach(var w in watches) w.Dispose();
             watches.Clear();
         }
