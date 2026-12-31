@@ -10,11 +10,17 @@ $script:enabled = @{}
 $script:dataDir = $null
 
 function Import-ZshLiteData {
-    param([string]$Path = "$PSScriptRoot\dist\rules.json")
+    param([string]$Path = "$PSScriptRoot\dist\rules.json",[hashtable]$Prepared)
     $file = Get-Item -LiteralPath $Path -ErrorAction Stop
     if ($file.Length -gt 16MB) {throw 'Rules exceed 16 MiB'}
     $script:dataDir = $file.DirectoryName
-    $doc=[Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($file.FullName),[Text.Json.JsonDocumentOptions]::new())
+    if ($Prepared.RulesDocument -is [Text.Json.JsonDocument] -and $Prepared.RulesFile -ceq $file.FullName -and
+        $Prepared.RulesStamp -eq $file.LastWriteTimeUtc.Ticks -and $Prepared.RulesSize -eq $file.Length) {
+        $doc=$Prepared.RulesDocument
+        $Prepared.Remove('RulesDocument')
+    } else {
+        $doc=[Text.Json.JsonDocument]::Parse([IO.File]::ReadAllText($file.FullName),[Text.Json.JsonDocumentOptions]::new())
+    }
     if ($doc.RootElement.ValueKind -ne 'Object') {$doc.Dispose();throw 'Invalid completion index'}
     if ($script:document) {$script:document.Dispose()}
     $script:document=$doc

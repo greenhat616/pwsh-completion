@@ -20,3 +20,7 @@ Select names in your own list for real definitions. Supply `-variant base64=gnu,
 ## Distribute a local catalog
 
 `.\Pack-Lite.ps1 -CommandName trialtool -Notices .\NOTICES.txt` creates a smaller runtime ZIP with selected rules. Omit `-CommandName` for the full catalog. Optionally include specific adjacent `zsh-<name>.json` files with `-Snapshot name`. Snapshots are tied to a local executable's size and timestamp. The standard CI ZIP contains the compiler and runtime only. Review redistribution rights and supply the applicable notices for your own data.
+
+### Prepared rules
+
+A trusted worker can parse the bounded JSON file ahead of time. Supply its JsonDocument as RulesDocument with RulesFile (absolute path), RulesStamp (UTC last-write ticks) and RulesSize (bytes) via `Try-Lite.ps1 -Prepared $data`. The caller takes ownership only if file metadata matches and removes RulesDocument from the table. Dispose unclaimed documents.

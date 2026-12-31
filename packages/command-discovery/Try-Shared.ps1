@@ -6,6 +6,7 @@ param(
     [Parameter(ParameterSetName='Enable')][switch]$Fuzzy,
     [Parameter(ParameterSetName='Enable')][switch]$Refresh,
     [Parameter(ParameterSetName='Enable')][switch]$CachedOnly,
+    [Parameter(ParameterSetName='Enable')][hashtable]$Prepared,
     [Parameter(ParameterSetName='Enable')][string]$CacheDir="$PSScriptRoot\cache",
     [Parameter(Mandatory,ParameterSetName='Undo')][switch]$Undo,
     [Parameter(Mandatory,ParameterSetName='Status')][switch]$Status
@@ -31,6 +32,12 @@ $null=[Reflection.Assembly]::LoadFrom("$PSScriptRoot\LocalDiscovery.dll")
 $user=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $key="$user|$PSHome|$($PSVersionTable.PSVersion)|$([Environment]::Is64BitProcess)|$PSCulture"
 $cachePath=[IO.Path]::GetFullPath($CacheDir,$PWD.ProviderPath)
+if ($Prepared -and $Fuzzy -and !$Refresh -and $Prepared.Discovery -is [LocalDiscovery.Trial] -and
+    $Prepared.Discovery.TryAttach($ExecutionContext.InvokeCommand,$ExecutionContext.SessionState,$cachePath,$key,[bool]$Predict)) {
+    $global:LocalDiscoveryTrialV1=$Prepared.Discovery
+    $Prepared.Remove('Discovery')
+    return $global:LocalDiscoveryTrialV1
+}
 $trial=[LocalDiscovery.Trial]::new($ExecutionContext.InvokeCommand,$cachePath,$key)
 $mutex=[Threading.Mutex]::new($false,"Local\PwshLookup-$($trial.Key)")
 $held=$false

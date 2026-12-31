@@ -17,22 +17,39 @@ param(
     [switch]$NoPrompt, [switch]$NoFzf, [switch]$NoPredictor,
     [switch]$EnableMise, [switch]$EnableZoxide,
     [switch]$NoDiscovery, [switch]$PreferBundled, [switch]$LiveCompletion,
-    [switch]$Lazy
+    [switch]$Lazy,
+    [ValidateSet('All','Prepare','Navigation','Editor','Activate')][string]$Stage='All',
+    [hashtable]$Prepared
 )
 
 if (-not (Get-Command Register-ArgumentCompleter).Parameters.ContainsKey('NativeFallback')) {
     throw '需要支持 NativeFallback 的 PowerShell 7.6。'
 }
 
-if (!(Get-Module PSReadLine)) { Import-Module PSReadLine -Global -ErrorAction Stop }
+if ($Stage -in 'All','Editor' -and !(Get-Module PSReadLine)) { Import-Module PSReadLine -Global -ErrorAction Stop }
 $lib = Join-Path $PSScriptRoot 'lib'
+function Set-EditorBindings {
+    Set-PSReadLineOption -ShowToolTips -HistoryNoDuplicates -HistorySearchCursorMovesToEnd
+    Set-PSReadLineKeyHandler -Chord Tab -Function MenuComplete
+    Set-PSReadLineKeyHandler -Chord UpArrow -Function HistorySearchBackward
+    Set-PSReadLineKeyHandler -Chord DownArrow -Function HistorySearchForward
+    Set-PSReadLineKeyHandler -Chord Alt+RightArrow -Function AcceptNextSuggestionWord
+    if (![Console]::IsOutputRedirected -and (Get-PSReadLineOption).PredictionSource -eq 'None') {
+        Set-PSReadLineOption -PredictionSource History -PredictionViewStyle InlineView
+    }
+}
+if ($Stage -eq 'Editor') {
+    Set-EditorBindings
+    . (Join-Path $lib 'Interactive.ps1')
+    return
+}
 $carapace = $commandList = $null
 if ((Test-Path Function:\Reset-CompletionKit) -and (Get-Command Reset-CompletionKit).ModuleName -eq 'LocalCompletionTrial') {
     Reset-CompletionKit
 }
 if (!$ManualOnly) {
     $cdModule = Join-Path $lib 'cd-extras\cd-extras.psd1'
-    if (!(Get-Module cd-extras)) {
+    if ($Stage -in 'All','Navigation' -and !(Get-Module cd-extras)) {
         $previousHook = $ExecutionContext.InvokeCommand.CommandNotFoundAction
         try {
             # A missing optional executable (zoxide) can trigger a full module search.
@@ -63,6 +80,7 @@ if (!$ManualOnly) {
             $ExecutionContext.InvokeCommand.CommandNotFoundAction = $previousHook
         }
     }
+    if ($Stage -eq 'Navigation') {return}
     $carapace = Join-Path $lib 'carapace\carapace.exe'
     $commandList = Join-Path $lib 'carapace\commands.txt'
     if (![File]::Exists($carapace) -or ![File]::Exists($commandList)) {
@@ -71,8 +89,8 @@ if (!$ManualOnly) {
 }
 
 # 把辅助函数和缓存留在补全器的私有作用域。
-$null = New-Module -Name LocalCompletionTrial -ArgumentList $HelpText,$carapace,$commandList,$lib,$CarapaceMode,$CompletionTimeoutMs,$NoDiscovery,$PreferBundled,$LiveCompletion -ScriptBlock {
-    param($suppliedHelp,$engine,$list,$kitDir,$mode,$timeoutMs,$disableDiscovery,$useBundled,$liveCompletion)
+$null = New-Module -Name LocalCompletionTrial -ArgumentList $HelpText,$carapace,$commandList,$lib,$CarapaceMode,$CompletionTimeoutMs,$NoDiscovery,$PreferBundled,$LiveCompletion,$Prepared,$Stage -ScriptBlock {
+    param($suppliedHelp,$engine,$list,$kitDir,$mode,$timeoutMs,$disableDiscovery,$useBundled,$liveCompletion,$startup,$startupStage)
     $cache = @{}
     $valueHints = @{}
     Set-Item Function:global:Add-CompletionHelp -Value {
@@ -99,6 +117,16 @@ $null = New-Module -Name LocalCompletionTrial -ArgumentList $HelpText,$carapace,
         . (Join-Path $kitDir 'CarapaceSession.ps1')
         . (Join-Path $kitDir 'CompletionDiscovery.ps1')
         . (Join-Path $kitDir 'host\SharedCompletion.ps1')
+        if ($startupStage -eq 'Prepare') {
+            $startup.Connection=$shared
+        } elseif ($startupStage -eq 'Activate' -and $startup.Connection.Server) {
+            # The preparing runspace has exited. Only adopt an established
+            # connection when the environment and runtime still match.
+            if ($startup.Connection.Key -ceq (Get-SharedIdentity)) {
+                $shared=$startup.Connection
+                $startup.Remove('Connection')
+            }
+        }
         . (Join-Path $kitDir 'host\ProjectCompletion.ps1')
         . (Join-Path $kitDir 'ComposeCompletion.ps1')
 
@@ -477,14 +505,13 @@ $null = New-Module -Name LocalCompletionTrial -ArgumentList $HelpText,$carapace,
     Export-ModuleMember -Function @()
 }
 
-Set-PSReadLineOption -ShowToolTips -HistoryNoDuplicates -HistorySearchCursorMovesToEnd
-Set-PSReadLineKeyHandler -Chord Tab -Function MenuComplete
-Set-PSReadLineKeyHandler -Chord UpArrow -Function HistorySearchBackward
-Set-PSReadLineKeyHandler -Chord DownArrow -Function HistorySearchForward
-Set-PSReadLineKeyHandler -Chord Alt+RightArrow -Function AcceptNextSuggestionWord
-if (![Console]::IsOutputRedirected -and (Get-PSReadLineOption).PredictionSource -eq 'None') {
-    Set-PSReadLineOption -PredictionSource History -PredictionViewStyle InlineView
+if ($Stage -eq 'Prepare') { Start-CompletionKit -ConnectOnly; return }
+if ($Stage -eq 'Activate') {
+    if (!$Prepared.HostPID -or $Prepared.Connection) { Start-CompletionKit -ConnectOnly }
+    return
 }
+
+Set-EditorBindings
 if (!$ManualOnly) {
     . (Join-Path $lib 'Interactive.ps1')
     if ($CarapaceMode -eq 'Shared' -and !$NoDiscovery) {

@@ -33,7 +33,13 @@ For the shortest path to the first prompt, run `./Start-Quick.ps1` from the extr
 
 The startup reader uses the existing command list, static groups and version-checked bridge snapshots. It can read simple project files through the same project helpers and expand relative directory prefixes. An optional `-Selection` path accepts a small, trusted ZshLite selection JSON for simple values. Use `-OnReady` with a trusted script block to install your full ZshLite selection or start discovery in the caller's session. The startup reader never runs a plugin or writes a profile. Explicit PowerShell registrations take priority.
 
-The first idle event with an empty input buffer installs the regular lazy kit. A native query that misses the early reader can also trigger this handoff and retry the command once. Before handoff, Tab uses the existing editor binding. Menu completion, navigation history, F4, prediction, the prompt theme and the shared host come online with the full kit. This work can still pause input. Use `Start-CompletionKit -Wait` in scripts or to request readiness explicitly. A live plugin or cold CLI can exceed the latency of an indexed request. Inspect `(Get-CompletionKitStatus).StartupPending` during the initial phase. `Reset-CompletionKit` cancels a pending idle event. Close the window to undo session changes.
+### Background initialization
+
+A worker opens the shared host, primes its pipe and probes optional programs in a separate runspace. Each shell keeps its own UI state and connection. On idle the caller checks for queued keys, then polls for completion or runs one activation step. Navigation, editor bindings and prompt, the optional profile callback and the full completer each get their own event. Original bindings remain active until the editor step. Foreground steps can still briefly delay input.
+
+A startup miss falls through to PowerShell. Retry a live-only query when ready. Tab never waits for the worker. Use `Start-CompletionKit -Wait` for an explicit blocking wait. Inspect `StartupStage`, `StartupPending`, `StartupTimings` and `StartupError` on `Get-CompletionKitStatus`. Worker timings end in Ms and overlap normal input. Other timings measure foreground steps in milliseconds. `Reset-CompletionKit` cancels pending preparation and releases unclaimed resources. Close the window to undo session changes.
+
+For trusted integrations, supply an absolute script path in `-PrepareScript` and data in `-PrepareOptions`. The worker calls the script with `-Prepared` and `-Options`. Return data by filling the prepared table. The short `-OnReady` callback receives that table in the caller after the worker exits. Avoid runspace-bound script blocks, process environment changes and console I/O in the worker. Use `-WarmNavigation` only with a trusted cd-extras build that supports a separate import and local path probe.
 
 ## Faster interactive startup
 

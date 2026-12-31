@@ -18,7 +18,27 @@ try {
     if (!$state.Reused -or !$state.FuzzyReused -or $state.FuzzyStatus -ne 'Ready') {
         throw 'Cache was not built in the worker'
     }
+    $state.DetachForTransfer()
+    $ExecutionContext.SessionState.PSVariable.Remove('global:LocalDiscoveryTrialV1')
+    Assert-Native
+    $prepared=@{Discovery=$state}
+    try {
+        $global:PSModuleAutoLoadingPreference='All'
+        if (& $runner -CacheDir $cache -CachedOnly -Fuzzy -Prepared $prepared) {throw 'Accepted a different session signature'}
+        Assert-Native
+        $ExecutionContext.SessionState.PSVariable.Remove('global:PSModuleAutoLoadingPreference')
+    } finally { $prepared.Discovery.Dispose() }
+    $state=& $runner -CacheDir $cache -CachedOnly -Fuzzy
+    $state.DetachForTransfer()
+    $ExecutionContext.SessionState.PSVariable.Remove('global:LocalDiscoveryTrialV1')
+    Assert-Native
+    $prepared=@{Discovery=$state}
+    $active=& $runner -CacheDir $cache -CachedOnly -Fuzzy -Prepared $prepared
+    if ($prepared.Discovery -or ![object]::ReferenceEquals($state,$active) -or !$api.PostCommandLookupAction) {
+        throw 'Prepared inventory was not attached'
+    }
     & $runner -Undo
+    Assert-Native
     $state=& $starter -CacheDir $cache
     if (!$state.Reused -or !$state.FuzzyReused -or $global:LocalDiscoveryWarmupV1) {throw 'Unexpected worker on a cache hit'}
     & $runner -Undo

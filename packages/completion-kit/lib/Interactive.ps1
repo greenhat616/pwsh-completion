@@ -8,6 +8,12 @@ try {
         $limitSearch = $Lazy -and !$vars.Get('global:PSModuleAutoLoadingPreference')
         try {
             if ($limitSearch) { $global:PSModuleAutoLoadingPreference = 'None' }
+            if (!$Application -and $Prepared.External -and $Prepared.External.ContainsKey($Name) -and
+                $env:PATH -ceq $Prepared.SearchPath -and $env:PATHEXT -ceq $Prepared.Extensions) {
+                # Keep live aliases and functions authoritative even during startup.
+                return $Prepared.External[$Name] -or [bool]$ExecutionContext.InvokeCommand.GetCommand(
+                    $Name,'Alias,Function,Filter,Cmdlet,Configuration')
+            }
             if ($Application) {
                 $ExecutionContext.InvokeCommand.GetCommand($Name, [System.Management.Automation.CommandTypes]::Application)
             } else {
@@ -128,8 +134,14 @@ try {
                 if (!$env:STARSHIP_CONFIG -or !(Test-Path -LiteralPath $env:STARSHIP_CONFIG -PathType Leaf)) {
                     $env:STARSHIP_CONFIG = Join-Path $lib 'starship.toml'
                 }
-                $init = & $starship.Source init powershell --print-full-init | Out-String
-                if (!$LASTEXITCODE -and $init) { & ([scriptblock]::Create($init)) }
+                if ($Stage -eq 'Editor') {
+                    if ($Prepared.PromptPath -eq $starship.Source -and $Prepared.PromptInit) {
+                        & ([scriptblock]::Create($Prepared.PromptInit))
+                    }
+                } else {
+                    $init = & $starship.Source init powershell --print-full-init | Out-String
+                    if (!$LASTEXITCODE -and $init) { & ([scriptblock]::Create($init)) }
+                }
             } catch { Write-Warning "Starship 未加载。$($_.Exception.Message)" }
         }
     }

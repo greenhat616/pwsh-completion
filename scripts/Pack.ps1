@@ -25,7 +25,7 @@ switch ($Name) {
         $files['Start-Quick.ps1'] = 'packages/completion-kit/Start-Quick.ps1'
         $files['lib/StartupIndex.dll'] = 'packages/completion-kit/lib/StartupIndex.dll'
         $files['Try-FastLookup.ps1'] = 'packages/completion-kit/Try-FastLookup.ps1'
-        foreach ($file in 'CarapaceSession.ps1','CompletionDiscovery.ps1','ComposeCompletion.ps1','Interactive.ps1','starship.toml') {
+        foreach ($file in 'CarapaceSession.ps1','CompletionDiscovery.ps1','ComposeCompletion.ps1','Interactive.ps1','PrepareSession.ps1','starship.toml') {
             $files["lib/$file"] = "packages/completion-kit/lib/$file"
         }
     }
