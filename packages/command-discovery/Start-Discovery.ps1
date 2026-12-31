@@ -40,11 +40,14 @@ $id="LocalDiscovery.$([guid]::NewGuid().ToString('N'))"
 try {
     # The worker has a separate session and always disposes its file watchers.
     $null=$worker.AddScript({
-        param($path,$settings)
+        param($path,$settings,$autoload)
         $ErrorActionPreference='Stop'
+        # The preference participates in the shared fuzzy inventory signature.
+        if ($null -ne $autoload) { $global:PSModuleAutoLoadingPreference=$autoload }
         try { $null=& $path @settings }
         finally { & $path -Undo }
-    }).AddArgument($runner).AddArgument($options)
+    }).AddArgument($runner).AddArgument($options).AddArgument(
+        $ExecutionContext.SessionState.PSVariable.GetValue('PSModuleAutoLoadingPreference'))
     $pending=@{ Entry=$PSCommandPath; Worker=$worker; Options=$options; Id=$id }
     $global:LocalDiscoveryWarmupV1=$pending
     $null=Register-ObjectEvent -InputObject $worker -EventName InvocationStateChanged -SourceIdentifier $id -SupportEvent -MessageData $pending -Action {

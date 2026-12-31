@@ -25,6 +25,8 @@ try {
     $null=& $starter -CacheDir "$cache\cancel"
     & $starter -Cancel
     Assert-Native
+    # Explicit All and the implicit default use different inventory signatures.
+    $global:PSModuleAutoLoadingPreference='All'
     $null=& $starter -CacheDir "$cache\auto"
     $timer=[Diagnostics.Stopwatch]::StartNew()
     while ($global:LocalDiscoveryWarmupV1 -and $timer.Elapsed.TotalSeconds -lt 30) {

@@ -24,7 +24,15 @@ try {
             Set-Item Function:global:Initialize-CompletionFzf -Value {
                 $module = Get-Module PSFzf | Select-Object -First 1
                 if (!$module) {
-                    $module = Import-Module $manifest -Global -PassThru -Function Invoke-Fzf,Set-PsFzfOption -ArgumentList 'Ctrl+t','Alt+r','','Alt+a' -ErrorAction Stop
+                    $vars = $ExecutionContext.SessionState.PSVariable
+                    $limitSearch = $Lazy -and !$vars.Get('global:PSModuleAutoLoadingPreference')
+                    try {
+                        # PSFzf probes optional commands during import as well.
+                        if ($limitSearch) { $global:PSModuleAutoLoadingPreference = 'None' }
+                        $module = Import-Module $manifest -Global -PassThru -Function Invoke-Fzf,Set-PsFzfOption -ArgumentList 'Ctrl+t','Alt+r','','Alt+a' -ErrorAction Stop
+                    } finally {
+                        if ($limitSearch) { $vars.Remove('global:PSModuleAutoLoadingPreference') }
+                    }
                 }
                 $module
             }.GetNewClosure()
