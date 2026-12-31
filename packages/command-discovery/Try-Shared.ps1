@@ -5,12 +5,14 @@ param(
     [Parameter(ParameterSetName='Enable')][switch]$Feedback,
     [Parameter(ParameterSetName='Enable')][switch]$Fuzzy,
     [Parameter(ParameterSetName='Enable')][switch]$Refresh,
+    [Parameter(ParameterSetName='Enable')][switch]$CachedOnly,
     [Parameter(ParameterSetName='Enable')][string]$CacheDir="$PSScriptRoot\cache",
     [Parameter(Mandatory,ParameterSetName='Undo')][switch]$Undo,
     [Parameter(Mandatory,ParameterSetName='Status')][switch]$Status
 )
 $ErrorActionPreference='Stop'
 if($Fuzzy){$Feedback=$true}
+if ($CachedOnly -and $Refresh) { throw '-CachedOnly and -Refresh cannot be combined.' }
 $state=$ExecutionContext.SessionState.PSVariable.GetValue('global:LocalDiscoveryTrialV1')
 if ($Status){if($state){$state}else{'Inactive'};return}
 if ($state){
@@ -33,7 +35,9 @@ $trial=[LocalDiscovery.Trial]::new($ExecutionContext.InvokeCommand,$cachePath,$k
 $mutex=[Threading.Mutex]::new($false,"Local\PwshLookup-$($trial.Key)")
 $held=$false
 try{
-    try {$held=$mutex.WaitOne(30000)}catch [Threading.AbandonedMutexException]{$held=$true}
+    $timeout=if ($CachedOnly) {0} else {30000}
+    try {$held=$mutex.WaitOne($timeout)}catch [Threading.AbandonedMutexException]{$held=$true}
+    if (!$held -and $CachedOnly) { $trial.Dispose(); return }
     if(!$held){throw 'Index build busy. Retry later.'}
     # On first access a sync provider can materialize files during module
     # discovery. Discard that inventory and retry once under the same lock.
@@ -41,6 +45,7 @@ try{
         try {
             $trial.Inspect()
             if($Refresh -or !$trial.ReadIndex()){
+                if ($CachedOnly) { $trial.Dispose(); return }
                 $inventory=@(Get-Module -ListAvailable -SkipEditionCheck -ErrorAction Stop)
                 $exports=foreach($m in $inventory){$m.ExportedCommands.Keys}
                 $trial.Build([string[]]$exports,$inventory.Length)
@@ -55,7 +60,10 @@ try{
             if ($trial.Key -ne $oldKey) { throw }
         }
     }
-    if($Fuzzy){$trial.PrepareFuzzy($ExecutionContext.SessionState)}
+    if ($Fuzzy) {
+        $trial.PrepareFuzzy($ExecutionContext.SessionState, [bool]$CachedOnly)
+        if ($CachedOnly -and $trial.FuzzyStatus -eq 'Pending') { $trial.Dispose(); return }
+    }
     $global:LocalDiscoveryTrialV1=$trial
     $trial
 }catch{

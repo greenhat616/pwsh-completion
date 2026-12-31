@@ -258,12 +258,21 @@ $script:adapter = {
 
 function Enable-ZshLite {
     [CmdletBinding()]
-    param([Parameter(Mandatory,Position=0)][ValidatePattern('^[a-z0-9][a-z0-9.+_-]*$')][string[]]$CommandName)
+    param([Parameter(Mandatory,Position=0)][ValidatePattern('^[a-z0-9][a-z0-9.+_-]*$')][string[]]$CommandName, [switch]$Lazy)
     if ($null -eq $script:catalog) {Import-ZshLiteData}
     foreach ($name in $CommandName) {
         $key=$name.ToLowerInvariant()
         $snapshot=Get-ZshLiteSnapshot $key
         if ($snapshot) {$script:catalog[$key]=$snapshot}
+        elseif ($Lazy) {
+            # Verify membership before taking over completion, but leave rule
+            # conversion to Get-LiteRule on the first query for this command.
+            $entry=[Text.Json.JsonElement]::new()
+            if (!$script:document.RootElement.TryGetProperty($key,[ref]$entry) -or
+                $entry.ValueKind -ne [Text.Json.JsonValueKind]::Object) {
+                throw "No extracted rule or verified snapshot for $key"
+            }
+        }
         elseif (!(Get-LiteRule $key)) {throw "No extracted rule or verified snapshot for $key"}
     }
     foreach ($name in $CommandName) {

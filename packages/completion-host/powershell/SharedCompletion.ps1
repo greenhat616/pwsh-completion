@@ -5,7 +5,18 @@ using namespace System.IO.Pipes
 $shared = @{ Stream=$null; Reader=$null; Writer=$null; Hello=$null; Connect=$null; Server=0
     Key=''; Identity=''; Joins=0; NewHosts=0; ZleUs=0L; HostUs=0L; Environment=''; Error='' }
 
+function Complete-HostLaunch {
+    if (!$shared.Launch) { return }
+    try {
+        if (!$shared.Launch.GetAwaiter().GetResult()) { throw 'Host process did not start' }
+    } finally {
+        $shared.Process.Dispose()
+        $shared.Launch=$shared.Process=$null
+    }
+}
+
 function Close-SharedCompletion {
+    try { Complete-HostLaunch } catch { $shared.Error=$_.Exception.GetType().Name }
     # Never kill a process leased by another terminal.
     if ($shared.Stream) { $shared.Stream.Dispose() }
     $shared.Stream=$shared.Hello=$shared.Connect=$shared.Writer=$shared.Reader=$null
@@ -33,7 +44,7 @@ function Get-SharedIdentity {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($buf.ToString())))
 }
 
-function Start-SharedCompletion([string]$command='', [string]$plugin='') {
+function Start-SharedCompletion([string]$command='', [string]$plugin='', [switch]$Background) {
     if (!$shared.Identity) { $shared.Identity=Get-SharedIdentity }
     $key=$shared.Identity
     if ($plugin) {
@@ -67,8 +78,18 @@ function Start-SharedCompletion([string]$command='', [string]$plugin='') {
         foreach($name in 'WT_SESSION','WT_PROFILE_ID','TERM_SESSION_ID','PWD','OLDPWD','SHLVL','_'){
             $null=$info.Environment.Remove($name)
         }
-        $proc=[Diagnostics.Process]::Start($info)
-        $proc.Dispose()
+        if ($Background) {
+            # Queue only Process.Start. No script block or PowerShell session
+            # state is accessed from the thread pool.
+            $proc=[Diagnostics.Process]::new()
+            $proc.StartInfo=$info
+            $start=[Diagnostics.Process].GetMethod('Start',[type[]]@()).CreateDelegate([Func[bool]],$proc)
+            $shared.Launch=[Threading.Tasks.Task[bool]]::Factory.StartNew($start)
+            $shared.Process=$proc
+        } else {
+            $proc=[Diagnostics.Process]::Start($info)
+            $proc.Dispose()
+        }
         $shared.NewHosts++
         $shared.Connect=$pipe.ConnectAsync(5000)
     }
@@ -77,6 +98,10 @@ function Start-SharedCompletion([string]$command='', [string]$plugin='') {
 
 function Confirm-SharedConnection([int]$wait) {
     if ($shared.Server) { return $true }
+    if ($shared.Launch) {
+        if (!$shared.Launch.Wait($wait)) { return $false }
+        Complete-HostLaunch
+    }
     if (!$shared.Stream) { return $false }
     if ($shared.Connect) {
         if (!$shared.Connect.Wait($wait)) {return $false}
@@ -182,11 +207,12 @@ function Get-SharedMatches([string[]]$before,[string]$word,$route,[ref]$handled)
 }
 
 Set-Item Function:global:Start-CompletionKit -Value {
-    param([switch]$Wait,[string[]]$Warmup)
+    param([switch]$Wait,[string[]]$Warmup,[switch]$ConnectOnly)
     if ($mode -ne 'Shared' -or $PWD.Provider.Name -ne 'FileSystem' -or
         !(Test-Path -LiteralPath $zshHostPath -PathType Leaf) -or !(Test-TrialZshRuntime)) {return}
     try {
-        Start-SharedCompletion
+        Start-SharedCompletion -Background:$ConnectOnly
+        if ($ConnectOnly -and !$Wait -and !$Warmup) { return }
         $null=Test-ZshCommandName ''
         if (($Wait -or $Warmup) -and !(Confirm-SharedConnection 6000)) {throw 'Shared host startup timed out'}
         if (!$shared.Probes -and ($shared.Server -or !$shared.Connect)) {

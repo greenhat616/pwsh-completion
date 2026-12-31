@@ -16,7 +16,8 @@ param(
     [ValidateRange(100,10000)][int]$CompletionTimeoutMs=1800,
     [switch]$NoPrompt, [switch]$NoFzf, [switch]$NoPredictor,
     [switch]$EnableMise, [switch]$EnableZoxide,
-    [switch]$NoDiscovery, [switch]$PreferBundled, [switch]$LiveCompletion
+    [switch]$NoDiscovery, [switch]$PreferBundled, [switch]$LiveCompletion,
+    [switch]$Lazy
 )
 
 if (-not (Get-Command Register-ArgumentCompleter).Parameters.ContainsKey('NativeFallback')) {
@@ -34,7 +35,25 @@ if (!$ManualOnly) {
     if (!(Get-Module cd-extras)) {
         $previousHook = $ExecutionContext.InvokeCommand.CommandNotFoundAction
         try {
-            Import-Module $cdModule -Global -Function '*' -Alias cdr,cdf,cd-,cd+,up -ErrorAction Stop
+            # A missing optional executable (zoxide) can trigger a full module search.
+            # Limit this preference to the explicit dependency import.
+            $vars = $ExecutionContext.SessionState.PSVariable
+            $auto = $vars.Get('global:PSModuleAutoLoadingPreference')
+            $limitSearch = $Lazy -and !$auto
+            try {
+                # Imported modules have their own session state. A local preference
+                # in this script would not reach the class constructor.
+                if ($limitSearch) {
+                    # Ensure the dependency's Get-Alias / Get-Variable commands are loaded.
+                    if (!(Get-Module Microsoft.PowerShell.Utility)) {
+                        Import-Module Microsoft.PowerShell.Utility -Global -ErrorAction Stop
+                    }
+                    $global:PSModuleAutoLoadingPreference = 'None'
+                }
+                Import-Module $cdModule -Global -Function '*' -Alias cdr,cdf,cd-,cd+,up -ErrorAction Stop
+            } finally {
+                if ($limitSearch) { $vars.Remove('global:PSModuleAutoLoadingPreference') }
+            }
             Set-CdExtrasOption -Options @{
                 AUTO_CD = $false
                 MaxCompletions = 80
@@ -469,8 +488,11 @@ if (![Console]::IsOutputRedirected -and (Get-PSReadLineOption).PredictionSource 
 if (!$ManualOnly) {
     . (Join-Path $lib 'Interactive.ps1')
     if ($CarapaceMode -eq 'Shared' -and !$NoDiscovery) {
-        Start-CompletionKit
-        $null = TabExpansion2 'cd ~/' 5
+        if ($Lazy) { Start-CompletionKit -ConnectOnly }
+        else {
+            Start-CompletionKit
+            $null = TabExpansion2 'cd ~/' 5
+        }
     }
     Write-Host '试试 cd ~/Doc/Co 后按 Tab 或输入 Get-CompletionKitStatus 查看状态。关闭窗口即可恢复。' -ForegroundColor Cyan
 } else {

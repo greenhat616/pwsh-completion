@@ -10,6 +10,12 @@ An opt-in command lookup accelerator for Windows x64 and PowerShell 7.6 in FullL
 .\Try-Shared.ps1 -Undo
 ~~~
 
+## Background startup
+
+In a fresh session run `./Start-Discovery.ps1` to request fuzzy feedback and lookup acceleration. A valid shared cache attaches immediately. On a miss or a busy builder, native lookup stays active while a separate runspace builds or reuses the same files under the existing mutex. A PowerShell event rechecks the cache and attaches the hooks in the calling session. Changed inputs or a failed build can leave native lookup active. The worker never shares session hooks. Pass `-CacheDir` or opt into `-Predict` on the initial call.
+
+Use `./Start-Discovery.ps1 -Wait` to finish pending work and inspect the active state. Use `./Start-Discovery.ps1 -Cancel` to cancel a pending build and `./Try-Shared.ps1 -Undo` to remove active hooks. For a synchronous cache check alone, `./Try-Shared.ps1 -CachedOnly -Fuzzy` returns no object on a miss or lock contention. Do not combine this with `-Refresh`.
+
 | Mode | Behavior |
 | --- | --- |
 | Default | Index module exports, cache confirmed misses for up to ten minutes and reuse the index for up to twelve hours |

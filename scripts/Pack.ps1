@@ -28,7 +28,7 @@ switch ($Name) {
         }
     }
     'command-discovery' {
-        foreach ($file in 'Try-Shared.ps1','LocalDiscovery.dll') { $files[$file] = "packages/$Name/$file" }
+        foreach ($file in 'Try-Shared.ps1','Start-Discovery.ps1','LocalDiscovery.dll') { $files[$file] = "packages/$Name/$file" }
     }
     'zsh-lite' {
         $files['zsh-lite.exe'] = 'bin/zsh-lite.exe'

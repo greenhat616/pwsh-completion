@@ -2,6 +2,8 @@
 
 ZshLite compiles a subset of Zsh completion declarations into JSON. The PowerShell 7.6 module interprets the data, including options, argument positions, file filters and supported dynamic providers. This path needs no running Zsh, Go service or live shell plugin. Computed shell logic can be skipped. Inspect `coverage.csv` for each input's status, mode and omissions.
 
+Use `./Try-Lite.ps1 -CommandName trialtool,npm -Lazy` to defer conversion of each rule into PowerShell objects until the first completion for that command. The JSON index still opens at registration to check membership. Snapshot verification also runs before registering a completer.
+
 ## Build and try
 
 From the repository root run `mise exec -- just test-lite package-lite`. Extract `artifacts/zsh-lite.zip`. In the extracted directory, set `$source` to a completion directory containing `#compdef` definitions. The repository's `packages/zsh-lite/testdata` directory is a self-contained example.

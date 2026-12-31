@@ -7,7 +7,12 @@ $dir = [IO.Directory]::CreateTempSubdirectory('lite-')
 try {
     & $Compiler -src "$PSScriptRoot\testdata" -out $dir.FullName
     $rules = Join-Path $dir.FullName 'rules.json'
-    & "$Root\Try-Lite.ps1" -CommandName trialtool,npm -Rules $rules
+    & "$Root\Try-Lite.ps1" -CommandName trialtool,npm -Rules $rules -Lazy
+    $module = Get-Module ZshLite
+    if ((& $module { $script:catalog.Count }) -ne 0) { throw 'Unexpected eager rule conversion' }
+    $rejected=$false
+    try { Enable-ZshLite missingfixture -Lazy } catch { $rejected=$_.Exception.Message -match 'No extracted rule' }
+    if (!$rejected) { throw 'Unexpected registration without a rule' }
     $cases = @{ 'trialtool --ver' = '--verbose'; 'trialtool --format r' = 'raw' }
     foreach ($line in $cases.Keys) {
         $expected = $cases[$line]

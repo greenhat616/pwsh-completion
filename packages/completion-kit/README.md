@@ -27,4 +27,10 @@ With the dependencies in place, run `.\Update-CompletionIndex.ps1` from the extr
 
 Use `.\Try-PowerShell.ps1 -NoPrompt -NoFzf -NoPredictor` to start. Inspect `Get-CompletionKitStatus` and use `Reset-CompletionKit` to close the client. The host handles shared requests. `-CarapaceMode Direct` selects per-request execution. `-LiveCompletion` bypasses selected snapshots and dynamic result caching. `-PreferBundled` permits loading completion scripts from supported application packages. Use only with trusted installations. The private Zsh layout is checked in `lib/CompletionDiscovery.ps1` before launch. Keep `usr/bin/cygwin-console-helper.exe` alongside `usr/bin/msys-2.0.dll` from the same MSYS2 runtime package. The helper lets MSYS2 create a hidden console for Zsh's pseudo-terminal. Without it, Windows Terminal can open a visible window even when the parent process requests no console. Check `(Get-CompletionKitStatus).ZshMissing` if the live bridge is unavailable.
 
+## Faster interactive startup
+
+Run `./Try-PowerShell.ps1 -Lazy -CarapaceMode Shared` with the dependencies above. This starts the host connection in the background and skips the initial Zsh probe and home directory expansion. Until the connection is ready, static completions can use the local index. A first live query can still wait. Use `Start-CompletionKit -Wait` to prime the bridge before measuring it.
+
+PSFzf loads on the first shortcut that needs it (Ctrl+T, Alt+R, Alt+A, F4 with candidates, or `zi` with history). Use `$null = Initialize-CompletionFzf` to import it explicitly when fzf is available. Alt+C calls fzf directly. PSReadLine, directory navigation and prediction stay available from startup. If no global module autoload preference is set, lazy mode suspends automatic module searches during the explicit cd-extras import and optional command probes. It restores the preference on exit, including failed imports. Omit `-Lazy` for eager loading.
+
 `Try-FastLookup.ps1` is an independent opt-in alias experiment. It pins selected executable paths for this session. Use `-Undo` before switching toolchains.

@@ -1,11 +1,46 @@
 # Session-only bindings. Keep Windows navigation and Ctrl+R intact.
 $savedExit = $global:LASTEXITCODE
 try {
-    if (!$NoFzf -and (Get-Command fzf.exe -CommandType Application -ErrorAction Ignore)) {
+    # These are probes for installed applications or already imported commands.
+    # Do not search the module catalog for a missing executable.
+    function Find-InteractiveCommand([string]$Name, [switch]$Application) {
+        $vars = $ExecutionContext.SessionState.PSVariable
+        $limitSearch = $Lazy -and !$vars.Get('global:PSModuleAutoLoadingPreference')
         try {
-            if (!(Get-Module PSFzf)) {
-                Import-Module (Join-Path $lib 'PSFzf\PSFzf.psd1') -Global -Function Invoke-Fzf,Set-PsFzfOption -ArgumentList 'Ctrl+t','Alt+r','','Alt+a' -ErrorAction Stop
+            if ($limitSearch) { $global:PSModuleAutoLoadingPreference = 'None' }
+            if ($Application) {
+                $ExecutionContext.InvokeCommand.GetCommand($Name, [System.Management.Automation.CommandTypes]::Application)
+            } else {
+                Get-Command $Name -ListImported -ErrorAction Ignore
             }
+        } finally {
+            if ($limitSearch) { $vars.Remove('global:PSModuleAutoLoadingPreference') }
+        }
+    }
+    $fzfAvailable = !$NoFzf -and (Find-InteractiveCommand fzf.exe -Application)
+    if ($fzfAvailable) {
+        try {
+            $manifest = Join-Path $lib 'PSFzf\PSFzf.psd1'
+            Set-Item Function:global:Initialize-CompletionFzf -Value {
+                $module = Get-Module PSFzf | Select-Object -First 1
+                if (!$module) {
+                    $module = Import-Module $manifest -Global -PassThru -Function Invoke-Fzf,Set-PsFzfOption -ArgumentList 'Ctrl+t','Alt+r','','Alt+a' -ErrorAction Stop
+                }
+                $module
+            }.GetNewClosure()
+            if ($Lazy -and !(Get-Module PSFzf)) {
+                # The first key both imports PSFzf and runs its original action.
+                # PSFzf installs the regular handlers on import.
+                Set-PSReadLineKeyHandler -Chord Ctrl+t -BriefDescription 'FzfProvider' -ScriptBlock {
+                    & (Initialize-CompletionFzf) { Invoke-FzfPsReadlineHandlerProvider }
+                }
+                Set-PSReadLineKeyHandler -Chord Alt+r -BriefDescription 'FzfHistory' -ScriptBlock {
+                    & (Initialize-CompletionFzf) { Invoke-FzfPsReadlineHandlerHistory }
+                }
+                Set-PSReadLineKeyHandler -Chord Alt+a -BriefDescription 'FzfHistoryArgs' -ScriptBlock {
+                    & (Initialize-CompletionFzf) { Invoke-FzfPsReadlineHandlerHistoryArgs }
+                }
+            } else { $null = Initialize-CompletionFzf }
             # Keep the line being edited intact when changing directories.
             Set-PSReadLineKeyHandler -Chord Alt+c -BriefDescription 'ChooseDirectory' -ScriptBlock {
                 $chosen = & fzf.exe --walker=dir --scheme=path --height=60% --layout=reverse --prompt='cd> '
@@ -25,6 +60,7 @@ try {
                     "$index  $($item.ListItemText)    $tip"
                     $index++
                 }
+                $null = Initialize-CompletionFzf
                 $chosen = $rows | Invoke-Fzf -Prompt 'complete> '
                 if ($chosen -match '^(\d+)  ') {
                     $value = $completion.CompletionMatches[[int]$Matches[1]].CompletionText
@@ -46,14 +82,15 @@ try {
     }
 
     # cd-extras already provides per-session frequency and recency ranking.
-    if (!$EnableZoxide -and !(Get-Command z -ListImported -ErrorAction Ignore)) {
+    if (!$EnableZoxide -and !(Find-InteractiveCommand z)) {
         Set-Alias -Name z -Value Set-FrecentLocation -Scope Global
     }
-    if (!$EnableZoxide -and (Get-Module PSFzf) -and !(Get-Command zi -ListImported -ErrorAction Ignore)) {
+    if (!$EnableZoxide -and ($fzfAvailable -or (Get-Module PSFzf)) -and !(Find-InteractiveCommand zi)) {
         function global:Select-FrecentDirectory {
             param([Parameter(ValueFromRemainingArguments)][string[]]$Terms)
             $paths = @(Get-FrecentLocation -First 100 -Terms $Terms | ForEach-Object { $_.Path })
             if (!$paths.Count) { Write-Host '本窗口还没有匹配的目录记录。'; return }
+            if (!(Get-Module PSFzf)) { $null = Initialize-CompletionFzf }
             $selected = $paths | Invoke-Fzf -NoSort -Prompt 'jump> '
             if ($selected -and $selected -in $paths) { Set-LocationEx -LiteralPath $selected }
         }
@@ -77,7 +114,7 @@ try {
     }
 
     if (!$NoPrompt -and $env:TERM -ne 'dumb' -and (Get-Command prompt).ModuleName -ne 'starship') {
-        $starship = Get-Command starship.exe -CommandType Application -ErrorAction Ignore | Select-Object -First 1
+        $starship = Find-InteractiveCommand starship.exe -Application
         if ($starship) {
             try {
                 if (!$env:STARSHIP_CONFIG -or !(Test-Path -LiteralPath $env:STARSHIP_CONFIG -PathType Leaf)) {
