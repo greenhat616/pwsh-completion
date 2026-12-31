@@ -1,5 +1,6 @@
 #requires -Version 7.6
 # Run in a disposable Windows pwsh process.
+. "$PSScriptRoot\Initialize-TestEnvironment.ps1"
 $ErrorActionPreference='Stop'
 $runner=Join-Path $PSScriptRoot '..\Try-Shared.ps1'
 $root=Join-Path $PSScriptRoot "..\scratch\fuzzy-$PID-$([guid]::NewGuid().ToString('N'))"

@@ -1,6 +1,7 @@
 #requires -Version 7.6
 # Run only in a fresh disposable shell.
 param([switch]$Predict,[switch]$Fuzzy)
+. "$PSScriptRoot\Initialize-TestEnvironment.ps1"
 $ErrorActionPreference='Stop'
 $root="$PSScriptRoot\..\scratch\test-$PID-$([guid]::NewGuid().ToString('N'))"
 $moduleRoot="$root\Modules"

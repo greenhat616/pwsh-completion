@@ -1,6 +1,7 @@
 #requires -Version 7.6
 # Two pwsh processes join one index. The live reader starts before the writer records a miss.
 param([string]$Result,[switch]$Reader,[string]$Exchange)
+. "$PSScriptRoot\Initialize-TestEnvironment.ps1"
 $ErrorActionPreference='Stop'
 if(!$Reader){
     $Exchange="$PSScriptRoot\..\scratch\exchange-$PID-$([guid]::NewGuid().ToString('N'))"

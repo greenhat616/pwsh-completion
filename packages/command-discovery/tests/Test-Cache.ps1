@@ -1,5 +1,6 @@
 #requires -Version 7.6
 # Corrupt only disposable trial data and check fallback.
+. "$PSScriptRoot\Initialize-TestEnvironment.ps1"
 $ErrorActionPreference='Stop'
 $cache="$PSScriptRoot\..\scratch\guard-$PID-$([guid]::NewGuid().ToString('N'))"
 $runner="$PSScriptRoot\..\Try-Shared.ps1"

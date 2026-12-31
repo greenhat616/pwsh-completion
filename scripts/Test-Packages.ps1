@@ -28,6 +28,7 @@ try {
     # End the process that loaded the DLL before deleting the extraction directory.
     & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -Command {
         $ErrorActionPreference = 'Stop'
+        $env:PSModulePath = Join-Path $PSHOME 'Modules'
         $runner = $args[0]
         try {
             $state = & $runner

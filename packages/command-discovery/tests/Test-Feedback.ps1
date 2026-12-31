@@ -1,5 +1,6 @@
 #requires -Version 7.6
 # Disposable test process. The targets below are data passed to General Feedback.
+. "$PSScriptRoot\Initialize-TestEnvironment.ps1"
 $ErrorActionPreference='Stop'
 $dir="$PSScriptRoot\..\scratch\feedback-$PID-$([guid]::NewGuid().ToString('N'))"
 $runner="$PSScriptRoot\..\Try-Shared.ps1"

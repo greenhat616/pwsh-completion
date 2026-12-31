@@ -1,5 +1,6 @@
 #requires -Version 7.6
 # Use a new process for each test so hooks cannot leak between cases.
+. "$PSScriptRoot\Initialize-TestEnvironment.ps1"
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 function Invoke-Case([string]$File, [string[]]$Options = @()) {
